@@ -3399,6 +3399,7 @@ function applyActions(actions, opt = {}) {
       try { r = applyCore([x]); } catch (e) { r = []; }
       if (r.length || stateSig() !== before) out.push(...r);
       else if (x.op === "reconcile" && accById(String(x.accountId)) && ["totalDebt", "availableLimit", "points", "used", "balance"].some(k => x[k] != null)) out.push({op:"note", label:accName(accById(String(x.accountId))) + ": rakam uygulamada zaten aynı."});
+      else if (x.op === "settle_recurring" && (S.recurring.find(r => r.id === String(x.recurringId)) || {done:{}}).done?.[x.period || ym(today())]) out.push({op:"note", label:"Bu ayın kaydı zaten işlenmiş; ikinci kez yazılmadı."});
       else failed.push(raw);
     }
   }
@@ -4149,7 +4150,11 @@ async function ask(text, doc, re) {
   if (!doc && via === "gemini" && (failed.length || empty())) {
     try {
       const again = await gemini(promptFor(text) + "\n\nÖNEMLİ: Bu mesaja verdiğin önceki yanıtın şu kısmı uygulamada HİÇBİR değişiklik yapmadı (geçersiz op, yanlış id ya da boş actions): " + JSON.stringify(failed.length ? failed : result.actions || []) + ". Yalnız yukarıda tanımlı op'ları ve HESAPLAR'daki id'leri kullanarak YALNIZ uygulanamayan kısım için actions yaz. Yapılamıyorsa actions boş olsun ve reply'da neyin eksik olduğunu sor; 'yaptım' deme.");
-      if (again && typeof again === "object") { const more = applyActions(again.actions, {byUser}); failed = applyActions.failed || []; applied = applied.concat(more); if (more.length || !claims(again)) result = {...result, reply:again.reply || result.reply, actions:(result.actions || []).concat(again.actions || [])}; }
+      if (again && typeof again === "object") {
+        const more = applyActions(again.actions, {byUser}), still = applyActions.failed || []; applied = applied.concat(more);
+        if (more.length) { failed = still; result = {...result, reply:again.reply || result.reply, actions:(result.actions || []).concat(again.actions || [])}; }
+        else if (!claims(again) && /\?/.test(String(again.reply || ""))) { failed = []; result = {...result, reply:again.reply}; } // eksik bilgiyi soruyor
+      }
     } catch (e) {}
   }
   if (!applied.length && !choices.length && (failed.length || claims(result))) result = {...result, reply:"Bunu uygulamaya işleyemedim, hiçbir şey değişmedi. Kart ya da hesap adını ve neyin kaç olacağını yazar mısınız?"};
@@ -4181,6 +4186,7 @@ function matchAccount(s) {
     if (a.name) for (const w of norm(a.name).split(/\s+/)) if (w.length >= 3 && !["kart", "karti", "hesap", "kredi", "kredisi", "ihtiyac", "ek"].includes(w) && aliasHit(s, w)) sc += 2;
     if (a.last4 && s.includes(a.last4)) sc += 4;
     if (a.accNo && a.accNo.length >= 6 && s.includes(a.accNo)) sc += 4;
+    if (a.name && a.name.trim().includes(String.fromCharCode(32)) && s.includes(norm(a.name).trim())) sc += 1; // adı aynen geçen hesap, benzerlerine karşı öne geçer
     if (th && a.type === th) sc += 2;
     return {a, sc};
   }).sort((x, y) => y.sc - x.sc);
@@ -4346,8 +4352,8 @@ function localPerson(text) {
   let p = null, name = null, tok = "";
   for (const w of toks) { const q = personFind(w); if (q) { p = q; tok = w; break; } }
   if (!p) for (let i = 0; i < toks.length; i++) {
-    const m = toks[i].match(/^([a-z]{3,}?)(ya|ye|dan|den|tan|ten|nin|nun|in|un|a|e)$/); if (!m || P_STOP.has(m[1]) || P_STOP.has(toks[i]) || MONTHS.includes(m[1]) || /^d/.test(m[1])) continue;
-    if (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(toks[i], al)) || norm(a.name || "").split(/s+/).includes(m[1])) || (S.units || []).some(u => norm(u.name).split(/s+/).includes(m[1]))) continue;
+    const m = toks[i].match(/^([a-z]{3,}?)(ya|ye|dan|den|tan|ten|nin|nun|in|un|a|e)$/); if (!m || P_STOP.has(m[1]) || P_STOP.has(toks[i]) || /^(kart|hesa|ekstre|borc|asgari|taksit|kredi|kasa|fatura|banka|vadesiz|limit|kira)/.test(m[1]) || MONTHS.includes(m[1]) || /^\d/.test(m[1])) continue;
+    if (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(toks[i], al)) || norm(a.name || "").split(/\s+/).includes(m[1])) || (S.units || []).some(u => norm(u.name).split(/\s+/).includes(m[1]))) continue;
     const orig = text.split(/[^\p{L}'’]+/u).find(w => norm(w).replace(/['’]/g, "") === toks[i]) || m[1];
     name = (/['’]/.test(orig) ? orig.replace(/['’].*$/, "") : orig.slice(0, m[1].length)).replace(/^./, c => c.toLocaleUpperCase("tr")); tok = toks[i]; break;
   }
