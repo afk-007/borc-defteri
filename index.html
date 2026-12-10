@@ -1370,7 +1370,7 @@ function accCard(a, c, T) {
     nums = `<div><div class="s">Kasadaki tutar</div><div class="big num">${money(c.cash)}</div></div><div class="side num">Gelir / gider kayıtlarına göre</div>`;
   } else if (a.type === "kmh") {
     const p = Math.min(100, c.util * 100);
-    nums = `<div><div class="s">Kullanılan</div><div class="big num">${money(Math.max(0, c.used))}</div></div>
+    nums = `<div><div class="s">${c.used < -0.005 ? "Hesaptaki para" : "Kullanılan"}</div><div class="big num">${money(Math.abs(c.used))}</div></div>
       <div class="side num">Bu ay faiz ~${money(c.projected)}<br>Aylık %${esc(c.rate)}</div>`;
     bar = `<div class="bar"><span class="${p > 85 ? "bad" : p > 60 ? "warn" : ""}" style="width:${p.toFixed(1)}%"></span></div>
       <div class="s num" style="font-size:12.5px;color:var(--ink-3)">Kullanılabilir ${money(c.avail)} / ${money0(+a.limit || 0)}</div>`;
@@ -2361,7 +2361,7 @@ function detailHTML(a, c, T) {
     if (c.stmt > 0.5) actions += `<button class="btn pri" data-act="pay" data-id="${a.id}" data-amt="${r2(c.stmt)}" data-desc="Ekstre ödemesi">Ekstreyi öde · ${money(c.stmt)}</button>
       <button class="btn" data-act="pay" data-id="${a.id}" data-amt="${r2(c.min)}" data-desc="Asgari ödeme">Asgariyi öde · ${money(c.min)}</button>`;
   } else if (a.type === "kmh") {
-    h += kv([["Kullanılan tutar", money(Math.max(0, c.used))], ["Kullanılabilir", money(c.avail)], ["Limit", money(+a.limit || 0)],
+    h += kv([[c.used < -0.005 ? "Hesaptaki para" : "Kullanılan tutar", money(Math.abs(c.used))], ["Kullanılabilir", money(c.avail)], ["Limit", money(+a.limit || 0)],
       ["Faiz oranı (aylık)", "%" + esc(c.rate) + " + KKDF/BSMV"], ["Oran kaynağı", esc(c.rateSrc)], ["Biriken faiz (" + fmtD(c.since) + "'den beri)", money(c.accrued)],
       ["Ay sonu tahmini faiz", money(c.projected)], ["Bu bakiyeyle aylık faiz", money(c.monthly)]]);
     if (c.accrued > 0.5) actions += `<button class="btn pri" data-act="post-int" data-id="${a.id}">Biriken faizi hesaba işle · ${money(c.accrued)}</button>`;
@@ -3050,7 +3050,7 @@ function appliedText(list) {
 function pickChoice(i, c) {
   const m = S.chat[i], ch = m && m.choices && m.choices[c]; if (!ch || m.picked != null) return;
   applyActions.docId = m.docId || null;
-  let applied; try { applied = applyActions(ch.actions); } finally { applyActions.docId = null; }
+  let applied; try { applied = applyActions(ch.actions, {byUser:true}); } finally { applyActions.docId = null; }
   if (ch.remember) { const mm = remember(ch.remember); if (mm) applied.push({op:"mem", m:mm}); }
   m.picked = c; m.applied = (m.applied || []).concat(applied);
   m.text = (m.text ? m.text + " · " : "") + "Seçildi: " + ch.label;
@@ -3173,6 +3173,7 @@ KURALLAR:
 - desc kısa olsun (ör. "Migros", "Elektrik faturası").
 - DÜZELTME VE SİLME (kullanıcı "sil", "iptal et", "yanlış girdim", "düzelt", "aslında … olacaktı", "tutarı … yap", "tarihini değiştir" derse; "son işlem/az önceki" = SON HAREKETLER'deki en yeni kayıt):
   hareket sil: {"op":"delete","txId":"..."} · hareket düzelt: {"op":"edit_tx","txId":"...","amount":X,"date":"YYYY-MM-DD","desc":"...","accountId":"...","kind":"...","installments":N,"category":"..."} (yalnız değişen alanlar) — düzeltmede silip yeniden ekleme yapma, edit_tx kullan.
+  RAKAM DÜZELTME KOMUTLARI: kullanıcı bir kartın ya da hesabın GÜNCEL rakamını söylerse ("Garanti business borcu 520 bin", "maximiles kullanılabilir limiti 90 bin", "Vakıf ek hesap eksi 300 bin", "Enpara'da 2.000 lira var", "kasada 5.000 var", "bonus puanım 400", "şu kartın borcunu sıfırla") → {"op":"reconcile","accountId":"...", ve uygun olan alan: "totalDebt":X (kart borcu) | "availableLimit":X | "used":X (ek hesapta eksi kullanılan) | "balance":X (vadesizde ya da kasada duran para) | "points":X}. Bu ödeme ya da harcama değil, rakam eşitlemedir; "ödedim / aktardım" derse transfer ya da odeme yaz. Limit, kesim günü, son ödeme günü, faiz, asgari %, ad, sahibi değişikliği → edit_account. Kayıtlı bir hareketi değiştirme ya da silme → edit_tx / delete (hareket listesindeki id). KURAL: actions boşken ASLA "güncelledim / kaydettim / değiştirdim" deme; ya action yaz ya da yapamadığını söyleyip eksik bilgiyi sor.
   hesap düzelt: {"op":"edit_account","accountId":"...","limit":X,"rate":X,"statementDay":N,"dueDay":N,"name":"...","last4":"....","opening":X,"minPct":X,...} · hesap sil (yalnız açıkça "hesabı/kartı sil" denirse): {"op":"delete_account","accountId":"..."}.
   fatura/borç/alacak düzelt: {"op":"edit_bill","billId":"...","amount":X,"due":"YYYY-MM-DD","name":"...","dir":"borc|alacak"} · sil: {"op":"delete_bill","billId":"..."}.
   otel kaydı sil: {"op":"delete_hotel_payment","paymentId":"..."} · {"op":"delete_hotel_charge","chargeId":"..."} · {"op":"delete_elec","period":"YYYY-MM"}. Otel elektrik dönemini düzeltmek için zes_bill / hotel_bill aynı dönemle tekrar gönderilir (üzerine yazar).
@@ -3315,14 +3316,16 @@ function reconcileAccount(a, v, out) {
     const pts = n0("points");
     if (pts != null) { const d = pts - fresh().points; if (Math.abs(d) >= 1 && Math.abs(d) <= 1e6) adj(d > 0 ? "puan_ekle" : "puan_kullan", Math.abs(d), "Puan düzeltme (belgedeki kalan puan " + nfP.format(pts) + ")"); else if (Math.abs(d) > 1e6) notes.push("puan farkı çok büyük, uygulanmadı"); }
   }
+  if (a.type === "nakit" && n0("balance") != null) { const d = n0("balance") - nakitCalc(a).cash; if (Math.abs(d) > 0.005) adj(d > 0 ? "gelir" : "gider", Math.abs(d), "Kasa düzeltme (" + money0(n0("balance")) + ")"); }
   if (a.type === "kart" || a.type === "kmh") {
     const lim = +a.limit || 0, av = n0("availableLimit"), td = n0("totalDebt"), us = n0("used");
-    const target = a.type === "kart" ? (td != null ? td : av != null && lim > 0 ? lim - av : null) : (us != null ? us : av != null && lim > 0 ? lim - av : null);
+    const bl = n0("balance");
+    const target = a.type === "kart" ? (td != null ? td : av != null && lim > 0 ? lim - av : null) : (us != null ? us : bl != null ? -bl : av != null && lim > 0 ? lim - av : null);
     if (target != null) {
       const c = fresh(), cur = a.type === "kart" ? c.debt : c.used, d = target - cur;
       if (Math.abs(d) > 1) {
-        if (Math.abs(d) > Math.max(5000, lim * 0.25)) notes.push("borç farkı " + money0(Math.abs(d)) + " (belgede " + money0(target) + ", uygulamada " + money0(cur) + ") çok büyük göründüğü için uygulanmadı; belge güncel olmayabilir ya da eksik hareket vardır");
-        else adj(a.type === "kart" ? (d > 0 ? "harcama" : "odeme") : (d > 0 ? "cekim" : "yatirma"), Math.abs(d), "Bakiye düzeltme (belgedeki " + (a.type === "kart" ? "borç " : "kullanılan ") + money0(target) + ")");
+        if (!v.byUser && Math.abs(d) > Math.max(5000, lim * 0.25)) notes.push("borç farkı " + money0(Math.abs(d)) + " (belgede " + money0(target) + ", uygulamada " + money0(cur) + ") çok büyük göründüğü için uygulanmadı; belge güncel olmayabilir ya da eksik hareket vardır");
+        else adj(a.type === "kart" ? (d > 0 ? "harcama" : "odeme") : (d > 0 ? "cekim" : "yatirma"), Math.abs(d), "Bakiye düzeltme (" + (v.byUser ? "söylenen " : "belgedeki ") + (a.type === "kart" ? "borç " : "kullanılan ") + money0(target) + ")");
       }
     }
   }
@@ -3371,7 +3374,38 @@ function stmtLines(a, lines, stDate, out) {
   if (missing.length) bits.push("ekstrede görünmeyen " + missing.length + " kayıt: " + missing.slice(0, 3).map(t => (t.desc || KIND[t.kind]) + " " + money0(t.amount)).join(", ") + (missing.length > 3 ? "…" : "") + " (henüz bankaya yansımamış olabilir)");
   return {added, matched, label:bits.length ? "Ekstre satırları: " + bits.join(" · ") : ""};
 }
-function applyActions(actions) {
+const stateSig = () => JSON.stringify([S.accounts, S.tx, S.recurring, S.salary, S.hotel, S.bills, pickExtras(S)]);
+// Gemini'nin yazdığı action'ı uygulamanın anladığı biçime getirir: hesap adı → id, benzer op adları, hesap düzeltmede borç/bakiye → mutabakat
+function normAction(raw) {
+  const x = {...raw};
+  if (/^(update_account|set_account|account_edit|update_card|edit_card)$/.test(x.op)) x.op = "edit_account";
+  if (/^(set_balance|set_debt|update_balance|update_debt|set_points|adjust_balance)$/.test(x.op)) { x.op = "reconcile"; if (x.totalDebt == null && x.debt != null) x.totalDebt = x.debt; }
+  for (const k of ["accountId", "fromAccountId", "toAccountId"]) if (x[k] && !accById(String(x[k]))) { const m = matchAccount(norm(String(x[k]))); if (m) x[k] = m.id; }
+  if (!x.accountId && (x.op === "edit_account" || x.op === "reconcile") && (x.account || x.bank)) { const m = matchAccount(norm(String(x.account || x.bank))); if (m) x.accountId = m.id; }
+  if (x.op !== "edit_account") return [x];
+  const num = ["totalDebt", "debt", "availableLimit", "points", "used", "balance"].filter(k => x[k] != null && x[k] !== "");
+  if (!num.length) return [x];
+  const rec = {op:"reconcile", accountId:x.accountId, totalDebt:x.totalDebt != null ? x.totalDebt : x.debt, availableLimit:x.availableLimit, points:x.points, used:x.used, balance:x.balance};
+  const rest = {...x}; for (const k of num) delete rest[k];
+  return Object.keys(rest).some(k => k !== "op" && k !== "accountId") ? [rest, rec] : [rec];
+}
+function applyActions(actions, opt = {}) {
+  const out = [], failed = [];
+  for (const raw of Array.isArray(actions) ? actions : []) {
+    if (!raw || typeof raw !== "object") continue;
+    for (const x of normAction(raw)) {
+      if (x.op === "reconcile") x.byUser = !!opt.byUser;
+      const before = stateSig(); let r = [];
+      try { r = applyCore([x]); } catch (e) { r = []; }
+      if (r.length || stateSig() !== before) out.push(...r);
+      else if (x.op === "reconcile" && accById(String(x.accountId)) && ["totalDebt", "availableLimit", "points", "used", "balance"].some(k => x[k] != null)) out.push({op:"note", label:accName(accById(String(x.accountId))) + ": rakam uygulamada zaten aynı."});
+      else failed.push(raw);
+    }
+  }
+  applyActions.failed = failed;
+  return out;
+}
+function applyCore(actions) {
   const out = [], Td = iso(today()), newUnits = [];
   const units = () => { while (newUnits.length) out.push({op:"unit_add", u:newUnits.shift()}); };
   for (const x of Array.isArray(actions) ? actions : []) {
@@ -3460,7 +3494,7 @@ function applyActions(actions) {
       if (!r && x.recurringName) { const nn = norm(String(x.recurringName)); r = S.recurring.find(y => norm(y.name) === nn) || S.recurring.find(y => norm(y.name).includes(nn) || nn.includes(norm(y.name))); }
       if (!r) continue;
       const period = /^\d{4}-\d{2}$/.test(String(x.period)) ? String(x.period) : ym(today());
-      const amount0 = Number(x.amount) > 0 ? r2(Number(x.amount)) : 0, dt0 = /^d{4}-d{2}-d{2}$/.test(String(x.date)) ? String(x.date) : Td;
+      const amount0 = Number(x.amount) > 0 ? r2(Number(x.amount)) : 0, dt0 = /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : Td;
       if (r.done && r.done[period] && !(r.variable && amount0 > 0)) continue;
       if (r.variable && amount0 > 0 && ((r.incomes || []).some(i => i.period === period && i.date === dt0 && Math.abs(i.amount - amount0) < 0.01) || S.tx.some(t => t.recurringId === r.id && t.period === period && t.date === dt0 && Math.abs(t.amount - amount0) < 0.01))) continue;
       const amount = Number(x.amount) > 0 ? Number(x.amount) : recAmount(r, period);
@@ -3497,8 +3531,8 @@ function applyActions(actions) {
     }
     if (x.op === "edit_account") {
       const a = accById(String(x.accountId)); if (!a) continue;
-      const allowed = ["bank", "name", "last4", "limit", "statementDay", "dueDay", "rate", "autoRate", "opening", "minPct", "principal", "term", "installment", "paidBefore", "firstDue", "pointsOpening", "period", "annualRate", "accNo", "owner", "limitParent"];
-      const p = {}; for (const k of allowed) if (x[k] !== undefined && x[k] !== null) p[k] = typeof a[k] === "number" || ["limit", "rate", "opening", "minPct", "principal", "installment", "pointsOpening", "period", "annualRate"].includes(k) ? Number(x[k]) : x[k];
+      const allowed = ["bank", "name", "last4", "limit", "statementDay", "dueDay", "rate", "autoRate", "opening", "minPct", "principal", "term", "installment", "paidBefore", "firstDue", "pointsOpening", "period", "annualRate", "accNo", "owner", "limitParent", "lateRate", "cashRate", "cashLimit", "cardType"];
+      const p = {}; for (const k of allowed) if (x[k] !== undefined && x[k] !== null) p[k] = typeof a[k] === "number" || ["limit", "rate", "opening", "minPct", "principal", "installment", "pointsOpening", "period", "annualRate", "statementDay", "dueDay", "term", "paidBefore", "lateRate", "cashRate", "cashLimit"].includes(k) ? Number(x[k]) : x[k];
       if (p.annualRate > 0) p.rate = Math.round(p.annualRate / 12 * 1e4) / 1e4;
       if (p.accNo !== undefined) p.accNo = String(p.accNo).replace(/\D/g, "").slice(0, 24);
       if (p.owner !== undefined) p.owner = ownerName(p.owner);
@@ -3545,7 +3579,7 @@ function applyActions(actions) {
       // devir bakiyesi: ekstredeki önceki dönem borcu uygulamadakinden farklıysa fark "düzeltme" hareketi olarak yazılır (analizde sayılmaz)
       { const pb = num0(x.previousBalance), sdt0 = x.statementDate && parseISO(String(x.statementDate));
         if (a.type === "kart" && pb && sdt0 && !isNaN(sdt0)) {
-          const ca = accById(a.id), sdy = +ca.statementDay || sd || 1, pdRaw = x.previousDate && /^d{4}-d{2}-d{2}$/.test(String(x.previousDate)) ? parseISO(String(x.previousDate)) : null;
+          const ca = accById(a.id), sdy = +ca.statementDay || sd || 1, pdRaw = x.previousDate && /^\d{4}-\d{2}-\d{2}$/.test(String(x.previousDate)) ? parseISO(String(x.previousDate)) : null;
           const pd = pdRaw && !isNaN(pdRaw) ? pdRaw : dateInMonth(sdt0.getFullYear(), sdt0.getMonth() - 1, sdy);
           stmtAdj({...ca, statementDay:sdy}, pb, pd, "Ekstre farkı – " + fmtDY(pd) + " devir bakiyesi " + money(pb) + " ile eşitleme", out);
         } }
@@ -4103,11 +4137,23 @@ async function ask(text, doc, re) {
     else if ((result.actions || []).length && !(result.actions || []).every(a => a.op === "remember")) learn(fix.text, {...result, actions:result.actions.filter(a => a.op !== "remember")}); // düzeltme cümlesi değil, asıl cümlenin doğrusu öğrenilir
   }
   if (fix && result) S.fix = null;
-  if (!result) { const rc = recall(text); if (rc) { result = rc; via = "learned"; } }
+  if (!result && !localCorrect(text)) { const rc = recall(text); if (rc) { result = rc; via = "learned"; } }
   if (!result) { result = localParse(text); via = "local"; }
   if (!doc && via === "local" && result.unknown && gemOn() && netFail) { enqueue(bot, text, null, re); return; }
   applyActions.docId = doc ? doc.id : null;
-  let applied; try { applied = applyActions(result.actions); } finally { applyActions.docId = null; }
+  const byUser = !doc;
+  let applied, failed; try { applied = applyActions(result.actions, {byUser}); failed = applyActions.failed || []; } finally { applyActions.docId = null; }
+  // "güncelledim" deyip hiçbir şey yazmayan ya da geçersiz action yazan yanıt: bir kez geri bildirimle yeniden iste
+  const claims = r => /(kaydettim|guncelledim|degistirdim|ayarladim|ekledim|isledim|sildim|duzelttim|yaptim|guncellendi|degistirildi|kaydedildi|eklendi|ayarlandi|silindi|duzeltildi)/.test(norm(String((r && r.reply) || "")));
+  const empty = () => !applied.length && !choices.length && claims(result);
+  if (!doc && via === "gemini" && (failed.length || empty())) {
+    try {
+      const again = await gemini(promptFor(text) + "\n\nÖNEMLİ: Bu mesaja verdiğin önceki yanıtın şu kısmı uygulamada HİÇBİR değişiklik yapmadı (geçersiz op, yanlış id ya da boş actions): " + JSON.stringify(failed.length ? failed : result.actions || []) + ". Yalnız yukarıda tanımlı op'ları ve HESAPLAR'daki id'leri kullanarak YALNIZ uygulanamayan kısım için actions yaz. Yapılamıyorsa actions boş olsun ve reply'da neyin eksik olduğunu sor; 'yaptım' deme.");
+      if (again && typeof again === "object") { const more = applyActions(again.actions, {byUser}); failed = applyActions.failed || []; applied = applied.concat(more); if (more.length || !claims(again)) result = {...result, reply:again.reply || result.reply, actions:(result.actions || []).concat(again.actions || [])}; }
+    } catch (e) {}
+  }
+  if (!applied.length && !choices.length && (failed.length || claims(result))) result = {...result, reply:"Bunu uygulamaya işleyemedim, hiçbir şey değişmedi. Kart ya da hesap adını ve neyin kaç olacağını yazar mısınız?"};
+  else if (failed.length) applied = applied.concat([{op:"note", label:failed.length + " istek uygulanamadı; o kısmı ayrıca ve hesap adıyla yazın."}]);
   bot.pending = false; bot.via = via; bot.applied = applied;
   if (choices.length) { bot.choices = choices; if (doc) bot.docId = doc.id; }
   bot.text = String(result.reply || (applied.length ? "Kaydettim." : choices.length ? "Hangisi?" : "Bunu anlayamadım. Banka ya da kart adını ve tutarı yazar mısınız?"));
@@ -4379,7 +4425,47 @@ function localLearn(text) {
     return {reply:"Yeni mülk eklendi. Kira, aidat, fatura gibi kalemlerini anlatırsanız bu mülke bağlarım.", actions:[{op:"add_unit", name:text.replace(/\s*(aldım|açtım|kiraladım|başlattım|edindim|kurdum).*$/i, "").trim().slice(0, 50) || "Yeni mülk", type}]}; }
   return null;
 }
+// "borcu şu olsun / limiti şu / kasada şu var" gibi düzeltme komutları: harcama olarak YAZILMAZ, rakam eşitlenir (Gemini olmadan da çalışır)
+function localCorrect(text) {
+  let s = " " + norm(text).replace(/['’]/g, " ") + " ";
+  if (/(odedim|odeme yaptim|harcadim|aldim|yatirdim|cektim|aktardim|gonderdim|geldi|yukledim|fatura|taksit|zes|otel|kira|maas)/.test(s)) return null;
+  if (/(ne kadar| kac |nedir|\?| mi | mu )/.test(s)) return null;
+  if (!/(borc|limit|bakiye|puan|son odeme|kesim|kasada|hesapta|hesabinda| var |eksi |sifirla)/.test(s)) return null;
+  const acc = matchAccount(s.trim()) || (/kasada|kasam/.test(s) ? S.accounts.find(a => a.type === "nakit") : null);
+  if (acc && acc.last4) s = s.replace(new RegExp("(^|[^0-9.,])" + acc.last4 + "(?![0-9.,])", "g"), "$1 ");
+  if (acc && acc.accNo) s = s.split(acc.accNo).join(" ");
+  const NUM = "(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?)\\s*(bin|milyon)?";
+  const val = m => { let v = parseTRNumber(m[1]); if (m[2] === "bin") v *= 1000; if (m[2] === "milyon") v *= 1e6; return v; };
+  const take = pre => { const m = s.match(new RegExp(pre + NUM)); if (!m) return null; s = s.replace(m[0], " "); return val(m); };
+  const GAP = "(?:\\s*(?:su an|simdi|olarak|toplam|:|=))*\\s*";
+  const day = re => { const m = s.match(re); if (!m) return null; s = s.replace(m[0], " "); return +m[1]; };
+  const dueDay = day(/son odeme(?: gunu| tarihi)?\s*(?:ayin\s*)?(\d{1,2})(?![\d.,])\S*/);
+  const statementDay = day(/(?:hesap )?kesim(?: gunu| tarihi)?\s*(?:ayin\s*)?(\d{1,2})(?![\d.,])\S*/);
+  const available = take("kullanilabilir(?: kart)?(?: limit\\w*)?" + GAP), limit = take("limit\\w*" + GAP), debt = take("borc\\w*" + GAP), points = take("puan\\w*" + GAP);
+  const used = take("eksi\\w*" + GAP);
+  let balance = used == null ? take("bakiye\\w*" + GAP) : null;
+  if (used == null && balance == null && debt == null) { const m = s.match(new RegExp(NUM + "\\s*(?:tl|lira)?\\s*(?:para )?var ")); if (m) balance = val(m); }
+  const zero = /sifirla/.test(s);
+  const edit = {}, rec = {};
+  if (dueDay >= 1 && dueDay <= 31) edit.dueDay = dueDay;
+  if (statementDay >= 1 && statementDay <= 31) edit.statementDay = statementDay;
+  if (limit != null) edit.limit = limit;
+  if (available != null) rec.availableLimit = available;
+  if (points != null) rec.points = points;
+  if (acc && acc.type === "kmh") { if (debt != null || used != null) rec.used = debt != null ? debt : used; else if (balance != null) rec.balance = balance; else if (zero) rec.used = 0; }
+  else if (acc && acc.type === "nakit") { if (balance != null) rec.balance = balance; }
+  else { if (debt != null) rec.totalDebt = debt; else if (zero) rec.totalDebt = 0; }
+  const nothing = !Object.keys(edit).length && !Object.keys(rec).length;
+  if (!acc) return nothing && debt == null && balance == null && used == null ? null : {reply:"Hangi kart ya da hesap? Banka ve kart adını yazın; kayıt açmadım.", actions:[]};
+  if (nothing) return null;
+  const actions = [];
+  if (Object.keys(edit).length) actions.push({op:"edit_account", accountId:acc.id, ...edit});
+  if (Object.keys(rec).length) actions.push({op:"reconcile", accountId:acc.id, ...rec});
+  return {reply:"Güncellendi: " + accName(acc) + ".", actions};
+}
+
 function localParse(text) {
+  { const c = localCorrect(text); if (c) return c; }
   const lr = localLearn(text);
   if (lr) return lr;
   const pp = localPerson(text);
