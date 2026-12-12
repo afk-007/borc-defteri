@@ -217,7 +217,8 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .scrim{position:fixed;inset:0;z-index:20;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--bg);width:100%;max-width:560px;max-height:90%;overflow:auto;border-radius:22px 22px 0 0;
   padding:18px max(16px,env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
-  display:flex;flex-direction:column;gap:16px;animation:up .22s ease-out}
+  display:flex;flex-direction:column;gap:16px;animation:up .22s ease-out;overscroll-behavior:contain}
+.sheet>*{flex-shrink:0}
 @keyframes up{from{transform:translateY(24px);opacity:.6}}
 @media (prefers-reduced-motion:reduce){.sheet{animation:none}}
 .sheet-h{display:flex;align-items:center;gap:10px}
@@ -4269,7 +4270,7 @@ async function askCore(text, doc, re) {
       }
     } catch (e) {}
   }
-  if (!applied.length && !choices.length && (failed.length || claims(result))) result = {...result, reply:"Bunu uygulamaya işleyemedim, hiçbir şey değişmedi. Kart ya da hesap adını ve neyin kaç olacağını yazar mısınız?"};
+  if (!applied.length && !choices.length && (failed.length || claims(result) && !/\?/.test(String(result.reply || "")))) result = {...result, reply:"Bunu uygulamaya işleyemedim, hiçbir şey değişmedi. Kart ya da hesap adını ve neyin kaç olacağını yazar mısınız?"};
   else if (failed.length) applied = applied.concat([{op:"note", label:failed.length + " istek uygulanamadı; o kısmı ayrıca ve hesap adıyla yazın."}]);
   bot.pending = false; bot.via = via; bot.applied = applied;
   if (choices.length) { bot.choices = choices; if (doc) bot.docId = doc.id; }
@@ -4316,6 +4317,10 @@ function parseAmount(s, acc) {
   let x = " " + s + " ";
   x = x.replace(/\b\d+\s*taksit\w*/g, " ").replace(/\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b/g, " ")
     .replace(new RegExp("\\b\\d{1,2}\\s+(" + MONTHS.join("|") + ")\\w*", "g"), " ").replace(/\b\d+\s*gun\s*once/g, " ");
+  for (const a of S.accounts) {
+    const nm = norm(a.name || ""); if (!/\d{3}/.test(nm) || !x.includes(nm)) continue;
+    const rest = x.replace(nm, " "); if (/\d/.test(rest)) x = rest;
+  }
   if (acc && acc.last4) x = x.replace(new RegExp("\\b" + acc.last4 + "\\b", "g"), " ");
   const m = x.match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?!\d)\s*(bin|milyon)?/);
   if (m) { let v = parseTRNumber(m[1]); if (m[2] === "bin") v *= 1000; if (m[2] === "milyon") v *= 1e6; return v; }
@@ -4396,7 +4401,7 @@ function localAttendance(text) {
   else if (/aslinda gittim|ise gittim|gittim/.test(s) && !/gitmedim/.test(s)) a.type = "work";
   else if (/yillik izin|ucretli izin|izinliyim|izin kullandim/.test(s)) a.type = "paid";
   else if (/gitmedim|calismadim|gelmedim/.test(s)) a.type = "unpaid";
-  if (/mesai/.test(s)) { if (!(hours > 0)) return {reply:"Kaç saat mesai yaptığınızı da yazar mısınız? Örn. “bugün 3 saat mesai yaptım”.", actions:[]}; a.addMesai = hours; }
+  if (/mesai/.test(s) && !/gitmedim|gelmedim|calismadim/.test(s)) { if (!(hours > 0)) return {reply:"Kaç saat mesai yaptığınızı da yazar mısınız? Örn. “bugün 3 saat mesai yaptım”.", actions:[]}; a.addMesai = hours; }
   if (/gec geldim|gec kaldim|erken ciktim/.test(s)) a.addEksik = hours > 0 ? hours : 1;
   return {reply:"Puantaja işlendi.", actions:[a]};
 }
@@ -4444,10 +4449,10 @@ function localBill(text) {
     }
     return null;
   }
-  if (!/son odeme|vade|odeme gunu|odenecek/.test(s)) return null;
+  if (!/son odeme|vade(?!siz)|odeme gunu|odenecek/.test(s)) return null;
   const due = parseDue(s);
   if (!due) return {reply:"Son ödeme tarihini anlayamadım. Örn. “su faturası 500 TL, son ödeme 16'sı” ya da “son ödeme 16 Kasım”.", actions:[]};
-  const cleaned = s.replace(/(son odeme\w*|vade\w*|odeme gunu)\s*(tarihi\s*)?(ayin\s*)?\d{1,2}\S*/, " ").replace(new RegExp("\\b\\d{1,2}\\s*(" + MONTHS.join("|") + ")\\w*"), " ").replace(/\b\d{1,2}[./]\d{1,2}([./]\d{2,4})?\b/, " ");
+  const cleaned = s.replace(/(son odeme\w*|vade(?!siz)\w*|odeme gunu)\s*(tarihi\s*)?(ayin\s*)?\d{1,2}\S*/, " ").replace(new RegExp("\\b\\d{1,2}\\s*(" + MONTHS.join("|") + ")\\w*"), " ").replace(/\b\d{1,2}[./]\d{1,2}([./]\d{2,4})?\b/, " ");
   const amount = parseAmount(cleaned, null);
   if (!(amount > 0)) return {reply:"Faturanın tutarını da yazar mısınız?", actions:[]};
   const name = billName(), hotel = /\botel/.test(s);
