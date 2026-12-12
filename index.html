@@ -2776,6 +2776,9 @@ document.addEventListener("click", e => {
     case "mk-run": { const t = $("#mk-text").value; const m = mkLoad(); m.text = t; mkSave(m); mkRun(t.split(/[\n,;]/)).then(() => renderAlisveris()).catch(e => { mkErr = e.message; renderAlisveris(); }); break; }
     case "mk-sort": { const m = mkLoad(); m.sort = el.dataset.mode; mkSave(m); renderAlisveris(); break; }
     case "mk-clear": { const m = mkLoad(); mkSave({items:[], text:"", sort:m.sort}); mkErr = ""; const t = $("#mk-text"); if (t) t.value = ""; renderAlisveris(); break; }
+    case "ik-up": $("#ik-file").click(); break;
+    case "ik-add": { const v = $("#ik-text").value.trim(), m = v.match(/^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:tl|₺)?$/i); if (!m) { toast("Ürün adını ve fiyatı yazın. Örn. Omo 9 kg 399,90"); break; } ikAdd([{title:m[1], price:parseTRNumber(m[2])}]); renderAlisveris(); break; }
+    case "ik-clear": ikSave([]); renderAlisveris(); break;
     case "mk-open": S.view = "alisveris"; try { localStorage.setItem(LS_VIEW, S.view); } catch (er) {} render(); window.scrollTo(0, 0); break;
     case "autopay": openSheet({type:"autopay", id}); break;
     case "ap-del": if (S.armed !== "ap:" + id) { S.armed = "ap:" + id; renderSheet(computeAll()); break; } S.autopay = (S.autopay || []).filter(x => x.id !== id); S.armed = null; closeSheet(); saveAccounts(); toast("Talimat silindi"); break;
@@ -3291,7 +3294,7 @@ function productBlock(text) {
 const MK = "borc-defteri-market", MK_TTL = 7 * 864e5;
 const MK_API = "https://api.marketfiyati.org.tr/api/v2";
 const MK_LOC = {latitude:37.7648, longitude:30.5566, distance:5}; // Isparta merkez
-const MK_NAMES = {bim:"BİM", a101:"A101", sok:"ŞOK", migros:"Migros"};
+const MK_NAMES = {bim:"BİM", a101:"A101", sok:"ŞOK", migros:"Migros", iyas:"İyaş"};
 let mkDepots = null, mkBusy = "", mkErr = "";
 function mkLoad() {
   let m = null; try { m = JSON.parse(sget(MK) || "null"); } catch (e) {}
@@ -3401,6 +3404,7 @@ function mkHistory(q) {
 }
 function mkResultsHTML(m) {
   if (!m.items.length) return "";
+  m = {...m, items:mkWithIyas(m.items)};
   let h = "";
   if (m.items.length > 1) {
     const T = mkTotals(m.items);
@@ -3414,8 +3418,8 @@ function mkResultsHTML(m) {
     const rows = it.rows.slice().sort((a, b) => m.sort === "birim" ? (a.unitV || 1e9) - (b.unitV || 1e9) : a.price - b.price);
     h += '<div class="block"><div class="block-h"><h2>' + (it.qty > 1 ? it.qty + " × " : "") + esc(it.q) + '</h2><span>' + rows.length + ' sonuç</span></div>';
     h += rows.length ? '<div class="list">' + rows.slice(0, 6).map(mkRowHTML).join("") + '</div>' + (rows.length > 6 ? '<details><summary class="s" style="cursor:pointer">Diğer ' + (rows.length - 6) + ' sonuç</summary><div class="list">' + rows.slice(6).map(mkRowHTML).join("") + '</div></details>' : "")
-      : '<p class="note">BİM, A101, ŞOK ve Migros’ta eşleşen ürün bulunamadı. Daha kısa yazmayı deneyin.</p>';
-    h += mkHistory(it.q) + '<a class="link" href="https://iyas.com.tr/search?q=' + encodeURIComponent(it.q) + '" target="_blank" rel="noopener">İyaş’ta bak</a></div>';
+      : '<p class="note">Eşleşen ürün bulunamadı. Daha kısa yazmayı deneyin.</p>';
+    h += mkHistory(it.q) + '<a class="link" href="https://iyas.com.tr/search?q=' + encodeURIComponent(it.q) + '" target="_blank" rel="noopener">İyaş sitesinde bak</a></div>';
   }
   return h;
 }
@@ -3427,13 +3431,64 @@ function renderAlisveris() {
     + '<div class="btns"><button class="btn pri" data-act="mk-run"' + (mkBusy ? " disabled" : "") + '>' + (mkBusy ? esc(mkBusy) : "Fiyatları karşılaştır") + '</button>'
     + (m.items.length ? '<button class="btn sm ghost" data-act="mk-clear" style="flex:0 0 auto">Temizle</button>' : "") + '</div>'
     + (mkErr ? '<div class="banner warn"><span>' + esc(mkErr) + '</span></div>' : "") + '</div>';
+  h += ikBlockHTML();
   if (m.items.length) {
     h += '<div class="btns"><button class="btn sm ' + (m.sort === "fiyat" ? "pri" : "") + '" data-act="mk-sort" data-mode="fiyat">Fiyata göre</button><button class="btn sm ' + (m.sort === "birim" ? "pri" : "") + '" data-act="mk-sort" data-mode="birim">Kilo / litre fiyatına göre</button></div>';
     h += mkResultsHTML(m);
   }
-  h += '<p class="note">Fiyatlar marketfiyati.org.tr (TÜBİTAK) kaynağından, Isparta merkeze 5 km içindeki BİM, A101, ŞOK ve Migros şubelerinden alınır' + (m.at ? "; son arama " + esc(new Date(m.at).toLocaleString("tr-TR", {day:"numeric", month:"long", hour:"2-digit", minute:"2-digit"})) : "") + '. Kasadaki fiyat farklı olabilir. İyaş bu kaynakta yok. Arama sonuçları 1 hafta sonra silinir; aradığınız ürün adları fiyat sitesine gönderilir.</p>';
+  h += '<p class="note">Fiyatlar marketfiyati.org.tr (TÜBİTAK) kaynağından, Isparta merkeze 5 km içindeki BİM, A101, ŞOK ve Migros şubelerinden alınır' + (m.at ? "; son arama " + esc(new Date(m.at).toLocaleString("tr-TR", {day:"numeric", month:"long", hour:"2-digit", minute:"2-digit"})) : "") + '. Kasadaki fiyat farklı olabilir. İyaş fiyatları yalnız sizin yüklediğiniz görüntülerden ya da elle yazdıklarınızdan gelir (görüntü Gemini ile okunur). Arama sonuçları 1 hafta sonra silinir; aradığınız ürün adları fiyat sitesine gönderilir.</p>';
   el.innerHTML = h;
+  const f = $("#ik-file"); if (f) f.onchange = () => { const a = [...f.files].slice(0, 12); f.value = ""; if (a.length) ikFiles(a); };
 }
+// İyaş: fiyat sitesinde yok; kullanıcının yüklediği broşür / Instagram görüntüsünden ya da elle. 2 gün sonra silinir
+const IK = "borc-defteri-iyas", IK_TTL = 2 * 864e5;
+let ikBusy = "";
+function ikLoad() {
+  let L = []; try { L = JSON.parse(sget(IK) || "[]"); } catch (e) {}
+  if (!Array.isArray(L)) L = [];
+  const live = L.filter(x => x && x.title && x.price > 0 && Date.now() - x.at < IK_TTL);
+  if (live.length !== L.length) ikSave(live);
+  return live;
+}
+function ikSave(L) { try { sset(IK, JSON.stringify(L)); } catch (e) {} }
+function ikAdd(list) {
+  const m = new Map(ikLoad().map(x => [norm(x.title), x])); let n = 0;
+  for (const x of list || []) {
+    const title = String(x && x.title || "").trim().slice(0, 90), price = r2(Number(x && x.price));
+    if (!title || !(price > 0) || price > 1e6) continue;
+    m.set(norm(title), {title, price, old:Number(x.oldPrice) > price ? r2(Number(x.oldPrice)) : null, at:Date.now()}); n++;
+  }
+  ikSave([...m.values()].slice(-500)); return n;
+}
+// kayıtlı İyaş fiyatlarını arama sonuçlarına kat (sonuçlara yazılmaz, yalnız gösterilir)
+function mkWithIyas(items) {
+  const content = ikLoad().map(x => ({title:x.title, productDepotInfoList:[{marketAdi:"iyas", price:x.price, discountlessPrice:x.old}]}));
+  return items.map(it => ({...it, rows:it.rows.concat(mkRows(it.q, content))}));
+}
+async function ikFiles(files) {
+  if (!gemOn()) return toast("Görüntü okumak için Gemini anahtarı gerekir. Fiyatı elle de yazabilirsiniz.");
+  let n = 0, fail = 0;
+  for (let i = 0; i < files.length; i++) {
+    ikBusy = "Okunuyor " + (i + 1) + "/" + files.length + "…"; renderAlisveris();
+    try {
+      const b64 = await blobB64(await shrinkImage(files[i]));
+      const r = await gemini({text:'Bu görüntü İyaş marketin broşürü ya da Instagram kampanya paylaşımı. Üzerinde FİYATI OKUNAN her ürünü yaz; tahmin etme, okunmayanı atla. title: marka + ürün + gramaj/litre/adet. Yalnız JSON: {"items":[{"title":"Omo Toz Deterjan 9 Kg","price":399.9,"oldPrice":null}]}', media:[{mime:"image/jpeg", b64}]});
+      const k = ikAdd(r && r.items); n += k; if (!k) fail++;
+    } catch (e) { fail++; }
+  }
+  ikBusy = ""; renderAlisveris();
+  toast(n ? n + " İyaş fiyatı eklendi" + (fail ? " · " + fail + " görüntü okunamadı" : "") : "Görüntüden fiyat okunamadı.");
+}
+function ikBlockHTML() {
+  const L = ikLoad();
+  return '<div class="block"><div class="block-h"><h2>İyaş fiyatları</h2><span>' + (L.length ? L.length + " ürün · " : "") + '2 gün saklanır</span></div>'
+    + '<div class="btns"><button class="btn" data-act="ik-up"' + (ikBusy ? " disabled" : "") + '>' + (ikBusy ? esc(ikBusy) : "Broşür / Instagram görüntüsü yükle") + '</button></div>'
+    + '<input type="file" id="ik-file" accept="image/*" multiple hidden>'
+    + '<div class="btns" style="align-items:center"><input id="ik-text" placeholder="Elle: Omo 9 kg 399,90" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px"><button class="btn sm" data-act="ik-add" style="flex:0 0 auto">Ekle</button></div>'
+    + (L.length ? '<details><summary class="s" style="cursor:pointer">Kayıtlı İyaş fiyatları</summary><div class="list">' + L.map(x => '<div class="row"><div class="main"><span class="s" style="white-space:normal">' + esc(x.title) + '</span></div><div class="amt num">' + money(x.price) + '</div></div>').join("") + '</div><button class="link" data-act="ik-clear">İyaş fiyatlarını sil</button></details>' : "")
+    + '<a class="link" href="https://iyas.com.tr/insert" target="_blank" rel="noopener">İyaş broşürünü aç (ekran görüntüsü alın)</a></div>';
+}
+
 // asistana söylenen alışveriş listesi
 const MK_DROP = new Set(["alisveris", "listem", "listesi", "liste", "listele", "alacaklarim", "alacagim", "alacagiz", "alacam", "alicam", "alicaz", "alicagim", "lazim", "en", "ucuz", "ucuzsa", "ucuza", "nerede", "nerde", "hangisinde", "hangisi", "hangi", "market", "markette", "marketlerde", "marketten", "kampanya", "kampanyali", "varsa", "fiyat", "fiyati", "fiyatlari", "fiyatlarini", "kiyasla", "karsilastir", "bana", "icin", "bim", "a101", "sok", "migros", "iyas", "ne", "mi", "siralar", "sirala", "misin", "bak", "arastir", "bul", "soyle", "su", "sunlari", "bunlari", "sunlar", "bunlar", "de", "da", "ve"]);
 function mkIntent(text) {
@@ -3449,7 +3504,7 @@ async function mkAnswer(text, items) {
     try { const r = await gemini('Bu cümledeki alışveriş ürünlerini ayır (marka ve boy ürünle kalsın, adet başa yazılsın). Yalnız JSON: {"items":["..."]}. Cümle: ' + JSON.stringify(text)); if (r && Array.isArray(r.items) && r.items.length) items = r.items.map(String); } catch (e) {}
   }
   if (!items.length) return "Ne alacağınızı yazın. Örnek: “alışveriş listem: omo deterjan, 2 süt 1 lt, yumurta”.";
-  const m = await mkRun(items);
+  const found = await mkRun(items), m = {...found, items:mkWithIyas(found.items)};
   let out = "";
   if (m.items.length > 1) {
     const T = mkTotals(m.items);
@@ -4821,7 +4876,7 @@ function localParse(text) {
 // ---------- güvenlik: şifre, şifreli depolama, cihaz tanıma ----------
 // Veri bu telefonda AES-256-GCM ile şifrelenir. Şifre → PBKDF2 → anahtarı açar. Sunucu yok; şifre ve kurtarma kodu yalnız sizde.
 const SECK = "borc-defteri-sec", SECF = "borc-defteri-secfail", FORCE = "borc-force-lock";
-const SECURE_KEYS = [LS, LS_CHAT, LS_GEM, QK, MK];
+const SECURE_KEYS = [LS, LS_CHAT, LS_GEM, QK, MK, IK];
 const SEC = {meta:null, dk:null, dkRaw:null, mem:new Map(), on:false, locked:false, chain:Promise.resolve(), hiddenAt:0};
 const te = new TextEncoder(), td = new TextDecoder();
 const b64 = u => { u = new Uint8Array(u); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
