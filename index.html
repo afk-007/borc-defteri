@@ -1424,7 +1424,7 @@ function renderHareket(C) {
   el.innerHTML = h; bindFilter();
 }
 function txExtra(t) {
-  return (t.items && t.items.length ? `<span class="items">${t.items.slice(0, 6).map(i => `<span style="display:flex;justify-content:space-between;gap:10px"><span>${esc(i.name)}</span><span class="num">${i.amount != null ? money(i.amount) : ""}</span></span>`).join("")}${t.items.length > 6 ? `<span>+${t.items.length - 6} kalem daha</span>` : ""}</span>` : "")
+  return (t.items && t.items.length ? `<span class="items">${t.items.slice(0, 6).map(i => `<span style="display:flex;justify-content:space-between;gap:10px"><span>${esc(i.name)}${i.qty && i.qty !== 1 ? " · " + esc(qtyTxt(i)) : ""}</span><span class="num">${i.amount != null ? money(i.amount) : ""}</span></span>`).join("")}${t.items.length > 6 ? `<span>+${t.items.length - 6} kalem daha</span>` : ""}</span>` : "")
     + (t.docId ? `<span class="chip" data-act="doc-view" data-id="${esc(t.docId)}" style="align-self:flex-start;margin-top:4px">Fişi / belgeyi gör</span>` : "");
 }
 function txRow(t) { return txRow0(t); }
@@ -1778,6 +1778,7 @@ function renderAnaliz(C) {
     <div class="block"><div class="block-h"><h2>Gün gün harcama</h2><span>Güne dokunun</span></div>${dayBarsHTML(A, C)}</div>
     <div class="block"><div class="block-h"><h2>Hangi hesaptan</h2></div><div class="list">${A.byAcc.map(([id, v]) => { const a = accById(id); return `<div class="row">${bankDot(a ? a.bank : "?")}<div class="main"><span class="t">${esc(accName(a))}</span><span class="s">%${Math.round(v / A.exp * 100)}</span></div><div class="amt num">${money0(v)}</div></div>`; }).join("")}</div></div>
     <div class="block"><div class="block-h"><h2>En büyük harcamalar</h2></div><div class="list">${A.top.map(txRow).join("")}</div></div>` : ""}
+    <div class="btns"><button class="btn" data-act="products">Alışveriş geçmişi · ürün fiyatları</button></div>
     <div class="btns"><button class="btn pri" data-act="ana-ask" data-period="${per}">Asistana yorumlat</button></div>
     <p class="note">Gelen: gelir ve hesaba yatan para. Giden: harcama, nakit avans, KMH çekimi ve faiz. Hesaplar arası aktarımlar, kart borcu ödemeleri ve kişilerle borç hareketleri sayılmaz; aynı para iki kez görünmesin diye.</p>`;
 }
@@ -2267,6 +2268,7 @@ function renderSheet(C) {
   else if (s.type === "sec") body = secSheetHTML();
   else if (s.type === "draws") body = drawsHTML();
   else if (s.type === "autopay") body = autopaySheetHTML(s.id);
+  else if (s.type === "products") body = productsHTML();
   else if (s.type === "unit") { if (!unitById(s.id)) { closeSheet(); return; } body = unitHTML(s.id); }
   else if (s.type === "unit-form") body = unitFormHTML(s.id);
   else if (s.type === "person") { if (!personById(s.id)) { closeSheet(); return; } body = personHTML(s.id); }
@@ -2301,6 +2303,7 @@ function renderSheet(C) {
   if (s.type === "ptx-form") bindPtxForm();
   if (s.type === "memory") bindMemory();
   if (s.type === "doc") docSheetLoad(s.id);
+  if (s.type === "products") bindProducts();
   if (s.type === "bill") bindBillPay();
   if (s.type === "otel-pay") bindOtelPay();
   if (s.type === "otel-charge") bindOtelCharge();
@@ -2766,6 +2769,7 @@ document.addEventListener("click", e => {
     case "data": openSheet({type:"data"}); break;
     case "sec": openSheet({type:"sec"}); break;
     case "draws": openSheet({type:"draws"}); break;
+    case "products": openSheet({type:"products"}); break;
     case "autopay": openSheet({type:"autopay", id}); break;
     case "ap-del": if (S.armed !== "ap:" + id) { S.armed = "ap:" + id; renderSheet(computeAll()); break; } S.autopay = (S.autopay || []).filter(x => x.id !== id); S.armed = null; closeSheet(); saveAccounts(); toast("Talimat silindi"); break;
     case "pos-up": S.view = "asistan"; try { localStorage.setItem(LS_VIEW, S.view); } catch (er) {} render(); renderChat(); { const di = $("#doc-in"); if (di) di.click(); } break;
@@ -2986,7 +2990,7 @@ function renderChat() {
       ${m.undone ? "" : `<button class="btn sm ghost" data-act="undo-msg" data-i="${i}" style="flex:0 0 auto;margin-left:auto">Geri al</button>`}</div></div>`;
     }
     const ch = m.choices && m.choices.length && m.picked == null ? `<div class="choices">${m.choices.map((c, k) => `<button class="btn sm ${k ? "" : "pri"}" data-act="choice" data-i="${i}" data-c="${k}">${esc(c.label)}</button>`).join("")}</div>` : "";
-    return `<div class="msg bot ${m.pending ? "pending" : ""}"><span>${esc(m.text)}</span>${m.queued ? `<div class="btns"><span class="via">Sırada · internet bekleniyor</span><button class="btn sm ghost" data-act="q-retry" style="flex:0 0 auto;margin-left:auto">Şimdi dene</button></div>` : ""}${ch}${ap}</div>`;
+    return `<div class="msg bot ${m.pending ? "pending" : ""}"><span style="white-space:pre-line">${esc(m.text)}</span>${m.queued ? `<div class="btns"><span class="via">Sırada · internet bekleniyor</span><button class="btn sm ghost" data-act="q-retry" style="flex:0 0 auto;margin-left:auto">Şimdi dene</button></div>` : ""}${ch}${ap}</div>`;
   }).join("");
   box.querySelectorAll("img[data-doc]").forEach(img => docThumb(img.dataset.doc).then(u => { if (u) img.src = u; else img.remove(); }));
   if (S.view === "asistan") requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
@@ -3129,7 +3133,7 @@ ${(() => { const st = salSet(); if (!st) return "Maaş henüz kurulmadı (puanta
 
 SON HAREKETLER (en yeni önce):
 ${JSON.stringify(recent)}
-${analysisBlock()}${askedTxBlock(text)}${puanBlock()}${hist ? "\nÖNCEKİ KONUŞMA:\n" + hist + "\n" : ""}
+${analysisBlock()}${askedTxBlock(text)}${productBlock(text)}${puanBlock()}${hist ? "\nÖNCEKİ KONUŞMA:\n" + hist + "\n" : ""}
 İŞLEM TÜRLERİ (kind), hesap türüne göre:
 - kart: "harcama" (alışveriş; taksitliyse installments), "nakit" (nakit avans), "odeme" (karta borç ödemesi), "iade", "faiz" (faiz, kart aidatı, ücret), "puan_ekle" (karta puan yüklendi/kazanıldı; amount = puan sayısı), "puan_kullan" (puan harcandı; amount = puan sayısı)
 - kmh: "cekim" (hesaptan para çekme ya da hesaptan yapılan harcama/ödeme), "yatirma" (hesaba para yatırma), "faiz"
@@ -3216,6 +3220,66 @@ function puanBlock() {
   return "\nKART PUANLARI (1 puan = 1 ₺; güncel bakiye ve son hareketler):\n" + rows.map(r => JSON.stringify({kart:accName(r.a), puan:r2(r.pts), son:r.last.map(t => ({tarih:t.date, tur:t.kind === "puan_ekle" ? "kazanım" : "kullanım", puan:t.amount, aciklama:t.desc || ""}))})).join("\n") + "\n- Puan sorulursa (hangi kartta ne kadar puan var, kaç puanım kaldı) bu bakiyelerle her kartı ve toplamı söyle; actions boş olsun.\n";
 }
 // "kaç puanım var" gibi sorular veriden hemen yanıtlanır (Gemini'ye gitmez, internet gerekmez)
+// ---------- alışveriş geçmişi: fişlerdeki ürün kalemleri ----------
+const qtyTxt = i => i.qty ? nfP.format(i.qty) + " " + (i.unit || "adet") : "";
+const unitPrice = i => i.price || (i.amount != null ? r2(i.amount / (i.qty || 1)) : null);
+// aynı adlı ürünün bütün alışları, yeniden eskiye
+function products() {
+  const m = new Map();
+  for (const t of S.tx) for (const i of t.items || []) {
+    const k = norm(i.name).replace(/\s+/g, " ").trim(); if (!k) continue;
+    const p = m.get(k) || {key:k, name:i.name, buys:[]};
+    p.buys.push({date:t.date, store:t.desc || "", qty:i.qty, unit:i.unit, price:unitPrice(i), amount:i.amount, acc:t.accountId, created:t.created || 0});
+    m.set(k, p);
+  }
+  const out = [...m.values()];
+  for (const p of out) p.buys.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.created - a.created);
+  return out.sort((a, b) => a.buys[0].date < b.buys[0].date ? 1 : -1);
+}
+const buyLine = b => fmtDY(parseISO(b.date)) + (b.store ? ", " + b.store : "") + ": " + (b.price != null ? money(b.price) : "tutar yok") + (b.qty && b.qty !== 1 ? " (" + qtyTxt(b) + ", toplam " + money(b.amount || 0) + ")" : "");
+function diffTxt(p) {
+  const a = p.buys[0], b = p.buys[1]; if (!b || a.price == null || b.price == null || !b.price) return "";
+  const d = r2(a.price - b.price); if (Math.abs(d) < 0.005) return "Fiyat aynı.";
+  return money(Math.abs(d)) + " (%" + Math.round(Math.abs(d) / b.price * 100) + ") " + (d > 0 ? "pahalanmış." : "ucuzlamış.");
+}
+const PQ_STOP = new Set(["ne", "kadar", "kadardi", "kadardir", "kadarmis", "kaca", "kac", "fiyat", "fiyati", "fiyatini", "fiyatlari", "neydi", "nedir", "almistim", "almistik", "aldim", "aldik", "alinmisti", "en", "son", "zaman", "hangi", "tarihte", "tarih", "once", "onceki", "gecen", "sefer", "seferki", "tl", "lira", "para", "idi", "di", "bir", "kere", "defa", "pahali", "ucuz", "fark", "var", "mi", "mu", "simdi", "bu", "ben", "biz", "olmus", "soyle", "goster", "bana", "daha", "ile", "ve", "de", "da", "tane", "adet", "paket", "kilo"]);
+function priceAnswer(text) {
+  const n = norm(text).replace(/['’]/g, "");
+  if (!/(ne kadar(a|di|dir|mis|a almis)?\b|kaca\b|kac (tl|lira|para)|fiyat|en son ne zaman|ne zaman al|gecen sefer|kac kere al|kac defa al)/.test(n)) return null;
+  if (/borc|limit|bakiye|puan|kart|hesap|hesab|kmh|kira|fatura|maas|taksit|kredi|harcadim|harcama|toplam/.test(n)) return null;
+  const words = (n.match(/[a-z0-9]+/g) || []).filter(w => w.length >= 2 && !PQ_STOP.has(w) && !/^\d+$/.test(w));
+  if (!words.length) return null;
+  // "kaşarı", "sütün" gibi ekli söyleyiş: ürün sözcüğüyle en çok 3 harflik ek farkı
+  const hit = (w, t) => t === w || (t.length >= 3 && w.startsWith(t) && w.length - t.length <= 3) || (w.length >= 3 && t.startsWith(w));
+  const all = products();
+  const scored = all.map(p => ({p, k:words.filter(w => p.key.split(/[^a-z0-9]+/).some(t => hit(w, t))).length})).filter(x => x.k);
+  const best = scored.reduce((m, x) => Math.max(m, x.k), 0);
+  if (!best || best < words.length) return /fiyat|almis|aldi|kaca/.test(n) && words.length <= 4 ? "Fişlerde “" + words.join(" ") + "” diye bir ürün kaydı bulamadım." + (all.length ? "" : " Henüz kalemli fiş yok.") : null;
+  return scored.filter(x => x.k === best).slice(0, 4).map(x => {
+    const p = x.p, head = p.name + " — " + p.buys.length + " kez alınmış";
+    return head + "\n" + p.buys.slice(0, 5).map(b => "• " + buyLine(b)).join("\n") + (diffTxt(p) ? "\nSon iki alış arasında " + diffTxt(p) : "");
+  }).join("\n\n");
+}
+function productListHTML(q) {
+  const words = norm(q || "").split(/\s+/).filter(Boolean);
+  const L = products().filter(p => words.every(w => p.key.includes(w) || p.buys.some(b => norm(b.store).includes(w) || b.date.includes(w))));
+  if (!L.length) return '<p class="note">' + (q ? "Eşleşen ürün yok." : "Henüz kalemli alışveriş yok. Asistana fiş fotoğrafı gönderin.") + '</p>';
+  return '<div class="list">' + L.slice(0, 100).map(p => '<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px"><b>' + esc(p.name) + '</b><b class="num">' + (p.buys[0].price != null ? money(p.buys[0].price) : "") + '</b></div>'
+    + p.buys.slice(0, 6).map(b => '<div class="s" style="color:var(--ink-2);font-size:13px">' + esc(buyLine(b)) + '</div>').join("")
+    + (diffTxt(p) ? '<div style="font-size:13px;font-weight:600">' + esc(diffTxt(p)) + '</div>' : "") + '</div>').join("") + '</div>';
+}
+const productsHTML = () => '<div class="sheet-h"><h2>Alışveriş geçmişi</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>'
+  + '<div class="fld"><input type="search" id="pr-q" placeholder="Ürün, mağaza ya da tarih ara" autocomplete="off"></div><div id="pr-list">' + productListHTML("") + '</div>';
+function bindProducts() { const i = $("#pr-q"); if (i) i.oninput = () => { $("#pr-list").innerHTML = productListHTML(i.value); }; }
+
+function productBlock(text) {
+  if (!text) return "";
+  const n = norm(text); if (!/fiyat|ne kadar|kaca|almis|aldim|alisveris|urun|neler al|neye|market/.test(n)) return "";
+  const all = products(); if (!all.length) return "";
+  const words = (n.match(/[a-z0-9]{3,}/g) || []).filter(w => !PQ_STOP.has(w));
+  const hit = all.filter(p => words.some(w => p.key.split(/[^a-z0-9]+/).some(t => t.length >= 3 && (w.startsWith(t) || t.startsWith(w)))));
+  return "\nÜRÜN ALIŞ GEÇMİŞİ (fişlerden; fiyat sorularını YALNIZ buradan yanıtla, burada yoksa kayıt yok de):\n" + (hit.length ? hit : all).slice(0, 40).map(p => p.name + " | " + p.buys.slice(0, 4).map(b => b.date + " " + b.store + " " + (b.price != null ? b.price : "?") + (b.qty && b.qty !== 1 ? " x" + b.qty : "")).join("; ")).join("\n");
+}
 function puanAnswer(text) {
   const n = norm(text);
   if (!/puan|bonus|worldpuan|maxipuan|parafpara|chip/.test(n) || !/(\bkac\b|ne kadar|kalan|var mi|nedir|bakiye|toplam|hangi kart)/.test(n) || /(kullandim|kazandim|geldi|yuklendi|harcadim|ekle|dustu|dusur|oldu)/.test(n)) return null;
@@ -3270,7 +3334,7 @@ function docRules(doc) {
   if (!doc) return "";
   return `
 EKLİ BELGE: Mesaja bir ${doc.pdf ? "PDF" : "fotoğraf"} eklendi: alışveriş fişi, POS slibi, fatura ya da banka dekontu (EFT / havale / FAST / ödeme). Önce belgenin ne olduğunu anla, sonra kaydet.
-- FİŞ / POS SLİBİ: satıcı adı (desc, kısa: "Migros", "Shell"), tarih, GENEL TOPLAM (KDV dahil; "TOPLAM", "TUTAR", "GENEL TOPLAM"; ara toplam değil), taksit sayısı, ödeme şekli (kart / nakit), kart numarasının son 4 hanesi ("**** 1234", "XXXX XXXX XXXX 1234", "KART NO: 5400 **** **** 1234"). Kalemleri "items":[{"name":"Süt","amount":32.5}] olarak add action'ına ekle (en çok 30; indirimleri ayrı kalem yazma, kalem tutarından düş). category kalemlere ve satıcıya göre.
+- FİŞ / POS SLİBİ: satıcı adı (desc, kısa: "Migros", "Shell"), tarih, GENEL TOPLAM (KDV dahil; "TOPLAM", "TUTAR", "GENEL TOPLAM"; ara toplam değil), taksit sayısı, ödeme şekli (kart / nakit), kart numarasının son 4 hanesi ("**** 1234", "XXXX XXXX XXXX 1234", "KART NO: 5400 **** **** 1234"). FİŞTEKİ HER ÜRÜN SATIRINI add action'ına "items" olarak ekle (atlama, "diğer" diye birleştirme; en çok 100): {"name":"Torku Kaşar Peyniri 600g","qty":1,"unit":"adet","price":499,"amount":499}. name: marka + ürün + gramaj, fişteki kısaltmayı aç (ör. "TRK KASAR 600G" → "Torku Kaşar 600g"); aynı ürünü her fişte aynı adla yaz. qty: adet ya da tartılan miktar, unit: "adet" | "kg" | "lt", price: BİRİM fiyat, amount: satır toplamı (indirim düşülmüş). Fişte kart numarası görünüyorsa add action'ına "cardLast4":"1234" de yaz. FİŞ GELİNCE SORMADAN KAYDET: tutar ve hesap belliyse actions boş kalmasın. category kalemlere ve satıcıya göre.
   Kart son 4 hanesi HESAPLAR'daki "son4" ya da "bagli_kart_son4" ile eşleşiyorsa doğrudan o hesaba kaydet (kredi kartında "harcama", KMH'ye bağlı banka kartında "cekim"). Nakit ödendiyse nakit kasa hesabı varsa "gider", yoksa sor.
   Kart okunamıyor ya da hiçbir hesapla eşleşmiyorsa actions BOŞ olsun ve "choices" ver: kullanıcının kartları ve KMH'leri için birer seçenek (en çok 4, bankası fişteki bankaya uyan önce). Fişte son 4 hane okunduysa her seçeneğin actions'ına {"op":"edit_account","accountId":"<o hesap>","addCard":"1234"} de ekle; böylece bir dahaki fişte sormadan bulursun.
 - TAKSİTLİ ALIŞVERİŞ: fişte ya da POS slibinde taksit varsa ("3 TAKSİT", "6 AY TAKSİT", "TAKSİT SAYISI: 6", "6x") add action'ına "installments":N yaz (kredi kartında "harcama"). amount GENEL TOPLAM olsun (taksit tutarı değil, toplam; vade farkı varsa slipte yazan toplam taksit tutarı × taksit sayısı); slipte yalnız aylık taksit tutarı yazıyorsa amount = aylık tutar × N. Uygulama alışverişi bankadaki gibi sonraki ekstrelere 1/N olarak böler, limitten toplamı düşer, kalan taksitleri kartın "Taksitler" bölümünde gösterir; ayrıca ek kayıt yazma. Taksit sayısı okunamıyorsa tahmin etme, tek çekim yazma: choices ile taksit sayısını sor ("Tek çekim", "3 taksit", "6 taksit", "9 taksit"). Taksit yalnız kredi kartında olur: kart numarası KMH/banka kartına uyuyorsa taksiti yok say ve reply'da belirt. Ekstrede "TAKSİT 2/6" yazan satır yeni alışveriş değil, zaten kayıtlı alışverişin 2. taksitidir.
@@ -3406,6 +3470,8 @@ function applyActions(actions, opt = {}) {
   applyActions.failed = failed;
   return out;
 }
+// fişteki son 4 hane tek bir karta / banka kartına uyuyorsa o hesap
+function cardMatch(c4) { const m = S.accounts.filter(a => (a.type === "kart" || a.type === "kmh") && (a.last4 === c4 || (a.cards || []).includes(c4))); return m.length === 1 ? m[0] : null; }
 function applyCore(actions) {
   const out = [], Td = iso(today()), newUnits = [];
   const units = () => { while (newUnits.length) out.push({op:"unit_add", u:newUnits.shift()}); };
@@ -3790,7 +3856,8 @@ function applyCore(actions) {
       const r = S.recurring.find(r => r.id === String(x.recurringId)); if (!r) continue;
       S.recurring = S.recurring.filter(y => y.id !== r.id); saveAccounts(); out.push({op:"rec_del", r}); continue;
     }
-    const a = accById(String(x.accountId)); if (!a) continue;
+    const c4 = String(x.cardLast4 || "").replace(/\D/g, "").slice(-4), byCard = c4.length === 4 ? cardMatch(c4) : null;
+    const a = byCard || accById(String(x.accountId)); if (!a) continue;
     let kind = String(x.kind || "");
     if (!KINDS_BY_TYPE[a.type].includes(kind)) kind = mapKind(kind, a.type);
     let amount = Number(x.amount);
@@ -3803,9 +3870,15 @@ function applyCore(actions) {
     const t = {id:uid(), accountId:a.id, kind, amount:r2(amount), date, installments:inst, desc:String(x.desc || "").slice(0, 80),
       category:CATS.includes(x.category) ? x.category : "", created:Date.now()};
     const tu = resolveUnit(x, newUnits); if (tu) t.unitId = tu; units();
-    if (Array.isArray(x.items)) { const it = x.items.filter(i => i && String(i.name || "").trim()).slice(0, 30).map(i => ({name:String(i.name).trim().slice(0, 50), amount:Number(i.amount) > 0 ? r2(Number(i.amount)) : null})); if (it.length) t.items = it; }
+    if (Array.isArray(x.items)) { const it = x.items.filter(i => i && String(i.name || "").trim()).slice(0, 100).map(i => { const o = {name:String(i.name).trim().slice(0, 60), amount:Number(i.amount) > 0 ? r2(Number(i.amount)) : null}; const q = Number(i.qty), p = Number(i.price); if (q > 0) o.qty = Math.round(q * 1000) / 1000; if (i.unit) o.unit = String(i.unit).slice(0, 8); if (p > 0) o.price = r2(p); if (o.amount == null && o.price) o.amount = r2(o.price * (o.qty || 1)); return o; }); if (it.length) t.items = it; }
     const pchk = kind === "odeme" && (a.type === "kart" || a.type === "kredi") ? payCheck(a, t.amount, date) : "";
+    const before = t.items ? new Map(products().map(p => [p.key, p.buys[0]])) : null;
     putTx(t); out.push({op:"add", tx:t}); if (pchk) out.push({op:"note", label:pchk});
+    if (before) {
+      const ch = [];
+      for (const i of t.items) { const old = before.get(norm(i.name).replace(/\s+/g, " ").trim()), now = unitPrice(i); if (old && old.price != null && now != null && Math.abs(now - old.price) >= 0.5) ch.push(i.name + ": " + money(old.price) + " → " + money(now) + " (" + fmtDY(parseISO(old.date)) + ")"); }
+      for (const c of ch.slice(0, 5)) out.push({op:"note", label:"Fiyat değişti · " + c});
+    }
     if (POINTS.has(kind) && a.type === "kart") { const pts = cardCalc(accById(a.id), today()).points; out.push({op:"restore", coll:"accounts", prev:accById(a.id), label:"Puan bakiyesi: " + accName(a) + " · " + nfP.format(Math.round(pts * 100) / 100) + " puan" + (pts < -0.5 ? " (eksiye düştü: kullanılan puan kayıtlı puandan fazla; fişteki kalan puanı belirtirseniz düzeltilir)" : "")}); }
   }
   return out;
@@ -4100,6 +4173,14 @@ async function processQueue() {
 }
 window.addEventListener("online", () => setTimeout(processQueue, 800));
 async function ask(text, doc, re) {
+  try { return await askCore(text, doc, re); }
+  catch (e) {
+    console.error(e);
+    const b = re ? re.bot : [...S.chat].reverse().find(m => m.role === "bot" && m.pending);
+    if (b) { b.pending = false; b.text = "Bir hata oldu, bu mesaj tam işlenemedi. Özet'e bakın; kayıt yoksa yeniden gönderin. (" + String(e && e.message || e).slice(0, 80) + ")"; chatSave(); renderChat(); }
+  }
+}
+async function askCore(text, doc, re) {
   text = String(text || "").trim(); if (!text && !doc) return;
   if (!re && !doc && !S.accounts.length && !salSet() && !/gitmedim|mesai|izin|calis|gelmedim|maas|otel|zes|kwh|son odeme|fatura/.test(norm(text))) { S.chat.push({role:"user", text}, {role:"bot", text:"Önce en az bir hesap ekleyin; sonra harcamalarınızı buradan kaydedebilirim."}); chatSave(); renderChat(); return; }
   let bot;
@@ -4108,6 +4189,7 @@ async function ask(text, doc, re) {
   renderChat();
   const offline = navigator.onLine === false; let netFail = offline;
   const da = !doc && drawAnswer(text); if (da) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = da; chatSave(); renderChat(); setTimeout(() => openSheet({type:"draws"}), 80); return; }
+  const pr = !doc && priceAnswer(text); if (pr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pr; chatSave(); renderChat(); return; }
   const pa = !doc && puanAnswer(text); if (pa) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pa; chatSave(); renderChat(); return; }
   let result = null, via = "claude";
   const fix = S.fix && Date.now() - S.fix.at < 30 * 60 * 1000 ? S.fix : null;
@@ -4132,7 +4214,7 @@ async function ask(text, doc, re) {
     bot.pending = false; bot.text = gemOn() ? "Belgeyi şu an okuyamadım. " + (S.aiNote || "") : "Fiş ve dekont okumak için Hesaplar → Veri ve yedek → Asistan (Gemini) bölümünden anahtar girin.";
     chatSave(); renderChat(); return;
   }
-  const choices = result && Array.isArray(result.choices) ? result.choices.filter(c => c && String(c.label || "").trim() && Array.isArray(c.actions) && c.actions.length).slice(0, 4).map(c => ({label:String(c.label).slice(0, 60), actions:c.actions, remember:c.remember ? String(c.remember).slice(0, 200) : ""})) : [];
+  let choices = result && Array.isArray(result.choices) ? result.choices.filter(c => c && String(c.label || "").trim() && Array.isArray(c.actions) && c.actions.length).slice(0, 4).map(c => ({label:String(c.label).slice(0, 60), actions:c.actions, remember:c.remember ? String(c.remember).slice(0, 200) : ""})) : [];
   if (result && !doc && (via === "claude" || via === "gemini") && !choices.length) {
     if (!fix) learn(text, result);
     else if ((result.actions || []).length && !(result.actions || []).every(a => a.op === "remember")) learn(fix.text, {...result, actions:result.actions.filter(a => a.op !== "remember")}); // düzeltme cümlesi değil, asıl cümlenin doğrusu öğrenilir
@@ -4141,9 +4223,39 @@ async function ask(text, doc, re) {
   if (!result && !localCorrect(text)) { const rc = recall(text); if (rc) { result = rc; via = "learned"; } }
   if (!result) { result = localParse(text); via = "local"; }
   if (!doc && via === "local" && result.unknown && gemOn() && netFail) { enqueue(bot, text, null, re); return; }
+  // model kart sorsa da fişteki son 4 hane kayıtlı bir karta uyuyorsa sormadan işle
+  if (doc && choices.length && !(result.actions || []).length) {
+    for (const ch of choices) {
+      const add = ch.actions.find(a => a && a.op === "add"), learnCard = ch.actions.find(a => a && a.addCard);
+      const acc = add && cardMatch(String(add.cardLast4 || (learnCard && learnCard.addCard) || "").replace(/\D/g, "").slice(-4));
+      if (acc) { result = {...result, actions:[{...add, accountId:acc.id}], reply:"Fişteki karta göre " + accName(acc) + " hesabına işledim."}; choices = []; break; }
+    }
+  }
   applyActions.docId = doc ? doc.id : null;
   const byUser = !doc;
   let applied, failed; try { applied = applyActions(result.actions, {byUser}); failed = applyActions.failed || []; } finally { applyActions.docId = null; }
+  if (doc && via === "gemini" && !choices.length && !applied.length) {
+    try {
+      const again = await gemini({text:promptFor(text, doc) + "\n\nÖNEMLİ: Bu belgeyi az önce okudun ama uygulamaya HİÇBİR kayıt yazılamadı: " + JSON.stringify(failed.length ? failed : result.actions || []) + ". Belgeyi yeniden oku. Alışveriş fişi ya da slipse MUTLAKA HESAPLAR'daki bir id ile \"add\" yaz (amount, date, items, cardLast4). Kart belirsizse actions boş, choices ver.", media:[{mime:doc.mime, b64:doc.b64}]});
+      if (again && typeof again === "object") {
+        applyActions.docId = doc.id;
+        try { applied = applyActions(again.actions, {byUser}); } finally { applyActions.docId = null; }
+        const more = applyActions.failed || [];
+        if (applied.length) { failed = more; result = again; }
+        else { failed = failed.concat(more); choices = (Array.isArray(again.choices) ? again.choices : []).filter(c => c && c.label && Array.isArray(c.actions) && c.actions.length).slice(0, 4).map(c => ({label:String(c.label).slice(0, 60), actions:c.actions, remember:""})); if (choices.length) result = {...result, reply:again.reply || "Hangi karttan?"}; }
+      }
+    } catch (e) {}
+  }
+  // tutar okundu ama hesap bulunamadı: kartları düğme olarak sun, dokununca kaydolur ve kart numarası öğrenilir
+  if (doc && !applied.length && !choices.length) {
+    const add = failed.concat(result.actions || []).find(a => a && a.op === "add" && Number(a.amount) > 0);
+    if (add) {
+      const c4 = String(add.cardLast4 || "").replace(/\D/g, "").slice(-4), {cardLast4, ...rest} = add;
+      choices = S.accounts.filter(a => a.type === "kart" || (a.type === "kmh" && a.limit > 0) || a.type === "nakit").slice(0, 16)
+        .map(a => ({label:accName(a).slice(0, 60), actions:[{...rest, accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "nakit" ? "gider" : "cekim"}].concat(c4.length === 4 && a.type !== "nakit" ? [{op:"edit_account", accountId:a.id, addCard:c4}] : []), remember:""}));
+      result = {...result, reply:money(Number(add.amount)) + (add.desc ? " · " + add.desc : "") + " — hangi karttan ödendi?"}; failed = [];
+    }
+  }
   // "güncelledim" deyip hiçbir şey yazmayan ya da geçersiz action yazan yanıt: bir kez geri bildirimle yeniden iste
   const claims = r => /(kaydettim|guncelledim|degistirdim|ayarladim|ekledim|isledim|sildim|duzelttim|yaptim|guncellendi|degistirildi|kaydedildi|eklendi|ayarlandi|silindi|duzeltildi)/.test(norm(String((r && r.reply) || "")));
   const empty = () => !applied.length && !choices.length && claims(result);
@@ -4169,7 +4281,7 @@ $("#composer").onsubmit = e => { e.preventDefault(); const v = $("#comp-in").val
 
 // ---------- offline parser (Claude yoksa) ----------
 const MONTHS = ["ocak","subat","mart","nisan","mayis","haziran","temmuz","agustos","eylul","ekim","kasim","aralik"];
-function aliasHit(text, al) { const re = new RegExp("(^|[^a-z0-9])" + al.replace(/ /g, "\\s*") + (al.length <= 4 ? "(?![a-z])" : ""), "i"); return re.test(text); }
+function aliasHit(text, al) { const re = new RegExp("(^|[^a-z0-9])" + al.split(" ").map(reEsc).join("\\s*") + (al.length <= 4 ? "(?![a-z])" : ""), "i"); return re.test(text); }
 function bankAliases(bank) { const n = norm(bank); const row = BANKS.find(b => norm(b[0]) === n || b[1].some(al => n.includes(al))); return row ? row[1] : [n.split(" ")[0]]; }
 function typeHint(s) {
   if (/(^|\s)(kasa|kasadan|kasaya|elden|cebimden|nakit(?!\s*avans))/.test(s)) return "nakit";
@@ -4183,7 +4295,7 @@ function matchAccount(s) {
   const scored = S.accounts.map(a => {
     let sc = 0;
     if (bankAliases(a.bank).some(al => aliasHit(s, al))) sc += 3;
-    if (a.name) for (const w of norm(a.name).split(/\s+/)) if (w.length >= 3 && !["kart", "karti", "hesap", "kredi", "kredisi", "ihtiyac", "ek"].includes(w) && aliasHit(s, w)) sc += 2;
+    if (a.name) for (const w of norm(a.name).split(/[^a-z0-9]+/)) if (w.length >= 3 && !["kart", "karti", "hesap", "kredi", "kredisi", "ihtiyac", "ek"].includes(w) && aliasHit(s, w)) sc += 2;
     if (a.last4 && s.includes(a.last4)) sc += 4;
     if (a.accNo && a.accNo.length >= 6 && s.includes(a.accNo)) sc += 4;
     if (a.name && a.name.trim().includes(String.fromCharCode(32)) && s.includes(norm(a.name).trim())) sc += 1; // adı aynen geçen hesap, benzerlerine karşı öne geçer
