@@ -1312,6 +1312,7 @@ function renderOzet(C) {
     ${C.cash ? `<button class="tile" data-act="why" data-key="cash"><span class="lbl">Nakit kasa</span><span class="val num">${money0(C.cash)}</span><span class="sub">Kasadaki tutar</span></button>` : ""}
     ${C.incSum30 > 0 ? `<button class="tile" data-act="why" data-key="inc30"><span class="lbl">30 günde beklenen gelir</span><span class="val num" style="color:var(--good)">${money0(C.incSum30)}</span><span class="sub">${C.inc30.length} kalem</span></button>` : ""}
   </div>`;
+  h += akBanner();
   h += cardStrip(C);
   h += jobBlock(T);
   h += drawBlock(T);
@@ -2773,9 +2774,10 @@ document.addEventListener("click", e => {
     case "sec": openSheet({type:"sec"}); break;
     case "draws": openSheet({type:"draws"}); break;
     case "products": openSheet({type:"products"}); break;
-    case "mk-run": { const t = $("#mk-text").value; const m = mkLoad(); m.text = t; mkSave(m); mkRun(t.split(/[\n,;]/)).then(() => renderAlisveris()).catch(e => { mkErr = e.message; renderAlisveris(); }); break; }
+    case "mk-run": { const t = $("#mk-text").value; const m = mkLoad(); m.text = t; mkSave(m); mkRun(t.split(/[\n,;]/)).then(r => { renderAlisveris(); return akRun(r.text.split("\n")); }).catch(e => { mkErr = e.message; renderAlisveris(); }); break; }
     case "mk-sort": { const m = mkLoad(); m.sort = el.dataset.mode; mkSave(m); renderAlisveris(); break; }
     case "mk-clear": { const m = mkLoad(); mkSave({items:[], text:"", sort:m.sort}); mkErr = ""; const t = $("#mk-text"); if (t) t.value = ""; renderAlisveris(); break; }
+    case "ak-run": akRun(mkLoad().text.split("\n").filter(Boolean), true).then(() => renderAlisveris()); break;
     case "ik-up": $("#ik-file").click(); break;
     case "ik-add": { const v = $("#ik-text").value.trim(), m = v.match(/^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:tl|₺)?$/i); if (!m) { toast("Ürün adını ve fiyatı yazın. Örn. Omo 9 kg 399,90"); break; } ikAdd([{title:m[1], price:parseTRNumber(m[2])}]); renderAlisveris(); break; }
     case "ik-clear": ikSave([]); renderAlisveris(); break;
@@ -3362,7 +3364,7 @@ async function mkRun(lines) {
       items.push(...await Promise.all(lines.slice(i, i + 4).map(mkSearch)));
       done = items.length;
     }
-    const m = {at:Date.now(), text:lines.join("\n"), sort:mkLoad().sort, items};
+    const prev = mkLoad(), m = {at:Date.now(), text:lines.join("\n"), sort:prev.sort, items, aktuel:prev.aktuel};
     mkSave(m); return m;
   } catch (e) {
     mkErr = e && (e.name === "TypeError" || e.name === "AbortError") ? "Fiyat sitesine ulaşılamadı. Birazdan yeniden deneyin." : String(e && e.message || e);
@@ -3431,7 +3433,7 @@ function renderAlisveris() {
     + '<div class="btns"><button class="btn pri" data-act="mk-run"' + (mkBusy ? " disabled" : "") + '>' + (mkBusy ? esc(mkBusy) : "Fiyatları karşılaştır") + '</button>'
     + (m.items.length ? '<button class="btn sm ghost" data-act="mk-clear" style="flex:0 0 auto">Temizle</button>' : "") + '</div>'
     + (mkErr ? '<div class="banner warn"><span>' + esc(mkErr) + '</span></div>' : "") + '</div>';
-  h += ikBlockHTML();
+  h += akBlockHTML(m) + ikBlockHTML();
   if (m.items.length) {
     h += '<div class="btns"><button class="btn sm ' + (m.sort === "fiyat" ? "pri" : "") + '" data-act="mk-sort" data-mode="fiyat">Fiyata göre</button><button class="btn sm ' + (m.sort === "birim" ? "pri" : "") + '" data-act="mk-sort" data-mode="birim">Kilo / litre fiyatına göre</button></div>';
     h += mkResultsHTML(m);
@@ -3487,6 +3489,58 @@ function ikBlockHTML() {
     + '<div class="btns" style="align-items:center"><input id="ik-text" placeholder="Elle: Omo 9 kg 399,90" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px"><button class="btn sm" data-act="ik-add" style="flex:0 0 auto">Ekle</button></div>'
     + (L.length ? '<details><summary class="s" style="cursor:pointer">Kayıtlı İyaş fiyatları</summary><div class="list">' + L.map(x => '<div class="row"><div class="main"><span class="s" style="white-space:normal">' + esc(x.title) + '</span></div><div class="amt num">' + money(x.price) + '</div></div>').join("") + '</div><button class="link" data-act="ik-clear">İyaş fiyatlarını sil</button></details>' : "")
     + '<a class="link" href="https://iyas.com.tr/insert" target="_blank" rel="noopener">İyaş broşürünü aç (ekran görüntüsü alın)</a></div>';
+}
+
+// aktüel: önceden duyurulan indirimler. Gemini'nin internet aramasıyla bulunur; kesin değildir, kaynağından doğrulanır
+let akBusy = false, akErr = "";
+const AK_SHOPS = ["BİM", "A101", "ŞOK", "Migros", "İyaş"];
+function akClean(list, lines) {
+  const today0 = iso(today()), last = iso(addDays(today(), 21)), seen = new Set(), out = [];
+  for (const h of list || []) {
+    const market = AK_SHOPS.find(m => norm(m) === norm(String(h && h.market || ""))), date = String(h && h.date || ""), title = String(h && h.title || "").trim().slice(0, 90);
+    const item = lines.find(l => norm(l) === norm(String(h && h.item || "")));
+    if (!market || !item || !title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today0 || date > last) continue;
+    // başlık listedeki ürünün hiçbir sözcüğünü taşımıyorsa uydurma sayılır
+    if (!norm(mkParse(item).q).split(/[^a-z0-9]+/).filter(w => w.length >= 3).some(w => norm(title).includes(w))) continue;
+    const key = market + date + norm(title); if (seen.has(key)) continue; seen.add(key);
+    out.push({item, market, date, title, price:Number(h.price) > 0 ? r2(Number(h.price)) : null, source:String(h.source || "").slice(0, 60)});
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 40);
+}
+async function akRun(lines, force) {
+  if (!lines.length) return null;
+  const m = mkLoad(), key = lines.join("|"), a = m.aktuel;
+  if (!force && a && a.key === key && Date.now() - a.at < 12 * 36e5) return akClean(a.hits, lines);
+  if (!gemOn()) { akErr = "Aktüel araştırması için Gemini anahtarı gerekir."; return null; }
+  if (navigator.onLine === false) return null;
+  akBusy = true; akErr = ""; if (S.view === "alisveris") renderAlisveris();
+  try {
+    const r = await gemini('Bugün ' + iso(today()) + '. İnternette ara: Türkiye’de BİM, A101, ŞOK, Migros ve Isparta’daki İyaş marketlerinin ÖNÜMÜZDEKİ 21 gün için duyurduğu aktüel / kampanya katalogları. Şu alışveriş listesindeki ürünlerden hangisi indirime girecek: ' + JSON.stringify(lines) + '. YALNIZ arama sonuçlarında tarihiyle gördüğün duyuruları yaz; tahmin etme, geçmiş yılın katalogunu yazma, emin değilsen atla. date: indirimin başladığı gün. item: listedeki satır aynen. Yalnız JSON: {"hits":[{"item":"...","market":"BİM","date":"YYYY-MM-DD","title":"katalogdaki ürün adı","price":199.5,"source":"sitenin adı"}]}. Hiçbiri yoksa {"hits":[]}.', {search:true});
+    if (!r || !Array.isArray(r.hits)) throw new Error("yanıt okunamadı");
+    const hits = akClean(r.hits, lines), cur = mkLoad();
+    cur.aktuel = {key, at:Date.now(), hits}; if (!cur.at) cur.at = Date.now(); mkSave(cur);
+    return hits;
+  } catch (e) { akErr = "Aktüel araştırması şu an yapılamadı: " + gemError(e); return null; }
+  finally { akBusy = false; if (S.view === "alisveris") renderAlisveris(); }
+}
+const akWhen = d => d === iso(today()) ? "Bugün" : d === iso(addDays(today(), 1)) ? "Yarın" : fmtDY(parseISO(d));
+const akLine = h => akWhen(h.date) + " · " + h.market + " · " + h.title + (h.price != null ? " · " + money(h.price) : "");
+const akLink = h => "https://www.google.com/search?q=" + encodeURIComponent(h.market + " aktüel " + fmtDY(parseISO(h.date)) + " " + h.title);
+function akBlockHTML(m) {
+  const lines = m.items.length ? String(m.text || "").split("\n").filter(Boolean) : [];
+  if (!lines.length) return "";
+  const a = m.aktuel, hits = a ? akClean(a.hits, lines) : [];
+  return '<div class="block"><div class="block-h"><h2>Aktüel indirimler</h2><span>Önümüzdeki 3 hafta</span></div>'
+    + (hits.length ? '<div class="list">' + hits.map(h => '<a class="row" style="text-decoration:none;color:inherit" href="' + esc(akLink(h)) + '" target="_blank" rel="noopener"><div class="main"><span class="t">' + esc(akWhen(h.date) + " · " + h.market) + '</span><span class="s" style="white-space:normal">' + esc(h.title) + (h.source ? " · kaynak: " + esc(h.source) : "") + ' · doğrulamak için dokunun</span></div><div class="amt num">' + (h.price != null ? money(h.price) : "") + '</div></a>').join("") + '</div>'
+      : '<p class="note">' + (akBusy ? "Aktüel kataloglar araştırılıyor…" : akErr ? esc(akErr) : a ? "Listenizdeki ürünler için duyurulmuş bir indirim bulunamadı." : "Henüz araştırılmadı.") + '</p>')
+    + '<div class="btns"><button class="btn sm" data-act="ak-run"' + (akBusy ? " disabled" : "") + '>' + (akBusy ? "Araştırılıyor…" : "Aktüele yeniden bak") + '</button></div>'
+    + '<p class="note">Gemini’nin internet aramasından gelir; yanlış olabilir. Gitmeden önce kaynağından bakın.</p></div>';
+}
+// indirim günü gelince Özet'te hatırlat
+function akBanner() {
+  const a = mkLoad().aktuel; if (!a) return "";
+  const soon = (a.hits || []).filter(h => h.date === iso(today()) || h.date === iso(addDays(today(), 1)));
+  return soon.length ? '<div class="banner warn"><span>Aktüel: ' + esc(soon.slice(0, 3).map(akLine).join("; ")) + (soon.length > 3 ? "…" : "") + '</span><button class="link" data-act="mk-open">Listeyi aç</button></div>' : "";
 }
 
 // asistana söylenen alışveriş listesi
@@ -4426,7 +4480,9 @@ async function askCore(text, doc, re) {
   renderChat();
   const offline = navigator.onLine === false; let netFail = offline;
   const da = !doc && drawAnswer(text); if (da) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = da; chatSave(); renderChat(); setTimeout(() => openSheet({type:"draws"}), 80); return; }
-  const shop = !doc && mkIntent(text); if (shop) { bot.text = "Marketlerden güncel fiyatlara bakıyorum…"; renderChat(); try { bot.text = await mkAnswer(text, shop); bot.mk = shop.length > 0; } catch (e) { bot.text = e.message; } bot.pending = false; bot.via = "local"; bot.applied = []; chatSave(); renderChat(); return; }
+  const shop = !doc && mkIntent(text); if (shop) { bot.text = "Marketlerden güncel fiyatlara bakıyorum…"; renderChat(); try { bot.text = await mkAnswer(text, shop); bot.mk = shop.length > 0; } catch (e) { bot.text = e.message; bot.mk = false; } bot.pending = false; bot.via = "local"; bot.applied = []; chatSave(); renderChat();
+    if (bot.mk) akRun(mkLoad().text.split("\n").filter(Boolean)).then(hits => { if (hits && hits.length) { bot.text += "\n\nAktüel (yaklaşan indirim, doğrulayın):\n" + hits.slice(0, 6).map(h => "• " + akLine(h)).join("\n"); chatSave(); renderChat(); } });
+    return; }
   const pr = !doc && priceAnswer(text); if (pr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pr; chatSave(); renderChat(); return; }
   const pa = !doc && puanAnswer(text); if (pa) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pa; chatSave(); renderChat(); return; }
   let result = null, via = "claude";
