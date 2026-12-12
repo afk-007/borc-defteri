@@ -3340,14 +3340,44 @@ function mkRows(q, content) {
     if (size && !mkSame(size, sz)) continue;
     const best = {};
     for (const d of p.productDepotInfoList || []) if (MK_NAMES[d.marketAdi] && d.price > 0 && (!best[d.marketAdi] || d.price < best[d.marketAdi].price)) best[d.marketAdi] = d;
-    for (const [mk, d] of Object.entries(best)) rows.push({m:mk, title:p.title, size:p.refinedVolumeOrWeight || "", sz, price:d.price, old:d.discountlessPrice > d.price ? d.discountlessPrice : null, promo:d.promotionText || "", unit:d.unitPrice || "", unitV:d.unitPriceValue || null, depot:d.depotName || "", time:d.indexTime || ""});
+    for (const [mk, d] of Object.entries(best)) rows.push({m:mk, brand:p.brand || "", cat:p.main_category || "", title:p.title, size:p.refinedVolumeOrWeight || "", sz, price:d.price, old:d.discountlessPrice > d.price ? d.discountlessPrice : null, promo:d.promotionText || "", unit:d.unitPrice || "", unitV:d.unitPriceValue || null, depot:d.depotName || "", time:d.indexTime || ""});
   }
   return rows;
+}
+// muadil: istenen marka bir markette yoksa o marketin aynı tür ürünü gösterilir
+function mkGeneric(q, content) {
+  const words = q.split(/\s+/).filter(Boolean); if (words.length < 2) return null;
+  const brands = new Set(); for (const p of content || []) for (const w of norm(p.brand || "").split(/[^a-z0-9]+/)) if (w.length >= 2) brands.add(w);
+  const isWord = w => /[a-z]{2}/.test(norm(w)) && !/^(kg|gr|lt|ml|litre|kilo|gram|adet|li|lu)$/.test(norm(w));
+  let brand = words.filter(w => isWord(w) && brands.has(norm(w)));
+  if (!brand.length && !mkRows(q, content).length && isWord(words[0])) brand = [words[0]];
+  const rest = words.filter(w => !brand.includes(w));
+  return brand.length && rest.some(isWord) ? {brand:brand.map(w => w.charAt(0).toLocaleUpperCase("tr") + w.slice(1)).join(" "), q:rest.join(" ")} : null;
+}
+// eksik marketlerin her biri için: aynı boy, yoksa birim fiyatı en uygun olan
+function mkSubs(q, gen, have, content) {
+  const cats = new Set(have.map(r => r.cat).filter(Boolean));
+  const all = mkRows(gen.q, content).filter(r => !have.some(h => h.m === r.m) && (!cats.size || !r.cat || cats.has(r.cat)));
+  const count = new Map(); for (const h of have) if (h.sz) { const k = h.sz.u + h.sz.v, c = count.get(k) || {n:0, sz:h.sz}; c.n++; count.set(k, c); }
+  const main = mkSize(q) || ([...count.values()].sort((a, b) => b.n - a.n)[0] || {}).sz;
+  const out = [];
+  for (const mk of Object.keys(MK_NAMES)) {
+    const list = all.filter(r => r.m === mk); if (!list.length) continue;
+    const same = main ? list.filter(r => mkSame(main, r.sz)) : [];
+    const r = same.length ? same.sort((a, b) => a.price - b.price)[0] : list.sort((a, b) => (a.unitV || 1e9) - (b.unitV || 1e9))[0];
+    out.push({...r, muadil:gen.brand});
+  }
+  return out;
 }
 async function mkSearch(line) {
   const {q, qty} = mkParse(line);
   const r = await mkPost("/search", {keywords:q, pages:0, size:80, ...MK_LOC, depots:mkDepots});
-  return {q, qty, rows:mkRows(q, r.content).slice(0, 60)};
+  let rows = mkRows(q, r.content).slice(0, 60);
+  const gen = mkGeneric(q, r.content);
+  if (gen && Object.keys(MK_NAMES).some(mk => mk !== "iyas" && !rows.some(x => x.m === mk))) {
+    try { const g = await mkPost("/search", {keywords:gen.q, pages:0, size:100, ...MK_LOC, depots:mkDepots}); rows = rows.concat(mkSubs(q, gen, rows, g.content)); } catch (e) {}
+  }
+  return {q, qty, rows, gen};
 }
 async function mkRun(lines) {
   lines = lines.map(x => String(x).trim()).filter(Boolean).slice(0, 40);
@@ -3390,12 +3420,13 @@ function mkTotals(items) {
     const got = picks.filter(x => x.p[mk]);
     return {m:mk, total:r2(got.reduce((s, x) => s + x.p[mk].price * x.it.qty, 0)), n:got.length, got, missing:picks.filter(x => !x.p[mk]).map(x => x.it.q)};
   }).filter(x => x.n).sort((a, b) => b.n - a.n || a.total - b.total);
-  let split = 0; for (const x of picks) { const v = Object.values(x.p); if (v.length) { const same = v.filter(r => !r.diff); split += Math.min(...(same.length ? same : v).map(r => r.price)) * x.it.qty; } }
+  let split = 0; for (const x of picks) { let v = Object.values(x.p); const asil = v.filter(r => !r.muadil); if (asil.length) v = asil; if (v.length) { const same = v.filter(r => !r.diff); split += Math.min(...(same.length ? same : v).map(r => r.price)) * x.it.qty; } }
   return {list, split:r2(split)};
 }
 function mkRowHTML(r) {
-  return '<div class="row" style="align-items:flex-start"><div class="main"><span class="t">' + esc(MK_NAMES[r.m]) + (r.old || r.promo ? ' <span class="pill good">Kampanya</span>' : "") + '</span>'
+  return '<div class="row" style="align-items:flex-start"><div class="main"><span class="t">' + esc(MK_NAMES[r.m]) + (r.muadil ? ' <span class="pill acc">Muadil</span>' : "") + (r.old || r.promo ? ' <span class="pill good">Kampanya</span>' : "") + '</span>'
     + '<span class="s" style="white-space:normal">' + esc(r.title) + (r.unit ? " · " + esc(r.unit) : "") + '</span>'
+    + (r.muadil ? '<span class="s" style="white-space:normal;font-weight:600">Muadil: burada ' + esc(r.muadil) + ' bulunamadı</span>' : "")
     + (r.promo ? '<span class="s" style="white-space:normal">' + esc(r.promo) + '</span>' : "") + '</div>'
     + '<div class="amt num">' + money(r.price) + (r.old ? '<span class="s" style="text-decoration:line-through">' + money(r.old) + '</span>' : "") + '</div></div>';
 }
@@ -3412,7 +3443,7 @@ function mkResultsHTML(m) {
     const T = mkTotals(m.items);
     if (T.list.length) h += '<div class="block"><div class="block-h"><h2>Liste toplamı</h2><span>Ucuzdan pahalıya</span></div><div class="list">' + T.list.map((x, i) =>
       '<details class="row" style="display:block"><summary style="display:flex;justify-content:space-between;gap:10px;cursor:pointer"><span><b>' + (i + 1) + ". " + esc(MK_NAMES[x.m]) + '</b> <span class="s">' + x.n + "/" + m.items.length + ' ürün</span></span><b class="num">' + money(x.total) + '</b></summary>'
-      + x.got.map(g => '<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-top:6px"><span>' + (g.it.qty > 1 ? g.it.qty + " × " : "") + esc(g.p[x.m].title) + (g.p[x.m].diff ? " (farklı boy)" : "") + '</span><span class="num">' + money(g.p[x.m].price * g.it.qty) + '</span></div>').join("")
+      + x.got.map(g => '<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-top:6px"><span>' + (g.it.qty > 1 ? g.it.qty + " × " : "") + esc(g.p[x.m].title) + (g.p[x.m].muadil ? " (muadil)" : "") + (g.p[x.m].diff ? " (farklı boy)" : "") + '</span><span class="num">' + money(g.p[x.m].price * g.it.qty) + '</span></div>').join("")
       + (x.missing.length ? '<div class="s" style="font-size:13px;margin-top:6px">Bulunamayan: ' + esc(x.missing.join(", ")) + '</div>' : "") + '</details>').join("") + '</div>'
       + '<p class="note">Her ürünü en ucuz marketinden alırsanız: <b class="num">' + money(T.split) + '</b>. Ürün sayısı farklı olan marketlerin toplamları birbiriyle kıyaslanamaz.</p></div>';
   }
@@ -3465,7 +3496,7 @@ function ikAdd(list) {
 // kayıtlı İyaş fiyatlarını arama sonuçlarına kat (sonuçlara yazılmaz, yalnız gösterilir)
 function mkWithIyas(items) {
   const content = ikLoad().map(x => ({title:x.title, productDepotInfoList:[{marketAdi:"iyas", price:x.price, discountlessPrice:x.old}]}));
-  return items.map(it => ({...it, rows:it.rows.concat(mkRows(it.q, content))}));
+  return items.map(it => { let own = mkRows(it.q, content); if (!own.length && it.gen) own = mkSubs(it.q, it.gen, it.rows, content).filter(r => r.m === "iyas"); return {...it, rows:it.rows.concat(own)}; });
 }
 async function ikFiles(files) {
   if (!gemOn()) return toast("Görüntü okumak için Gemini anahtarı gerekir. Fiyatı elle de yazabilirsiniz.");
@@ -3567,7 +3598,7 @@ async function mkAnswer(text, items) {
   }
   out += m.items.slice(0, 10).map(it => {
     const rows = it.rows.slice().sort((a, b) => a.price - b.price), seen = new Set(), top = rows.filter(r => !seen.has(r.m) && seen.add(r.m));
-    return it.q + ":\n" + (top.length ? top.map(r => "• " + MK_NAMES[r.m] + " " + money(r.price) + " · " + r.title + (r.old || r.promo ? " (kampanya)" : "")).join("\n") : "• bulunamadı");
+    return it.q + ":\n" + (top.length ? top.map(r => "• " + MK_NAMES[r.m] + " " + money(r.price) + " · " + r.title + (r.muadil ? " (muadil, " + r.muadil + " yok)" : "") + (r.old || r.promo ? " (kampanya)" : "")).join("\n") : "• bulunamadı");
   }).join("\n\n");
   return out;
 }

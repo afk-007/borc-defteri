@@ -1,5 +1,5 @@
-// Borç Defteri · çevrimdışı önbellek (sürüm 202612121853)
-const CACHE = "borc-defteri-202612121853";
+// Borç Defteri · çevrimdışı önbellek (sürüm 202612121913)
+const CACHE = "borc-defteri-202612121913";
 const FILES = ["./", "index.html"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
