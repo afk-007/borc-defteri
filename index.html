@@ -203,7 +203,7 @@ button.row:hover{background:var(--sunk)}
 /* tab bar + fab */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--surface);border-top:1px solid var(--line);
   padding:6px max(4px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(4px,env(safe-area-inset-left,0px))}
-.tabs .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(8,1fr);gap:0}.tabs .in .tab{font-size:10px;min-width:0}
+.tabs .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(9,1fr);gap:0}.tabs .in .tab{font-size:9px;letter-spacing:-.2px;min-width:0;padding-left:0;padding-right:0}
 .tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;white-space:nowrap;color:var(--ink-3);border-radius:10px}
 .tab svg{width:22px;height:22px}
 .tab[aria-current="page"]{color:var(--accent);font-weight:700}
@@ -340,6 +340,7 @@ div.cardart{width:100%;max-width:340px;margin:6px auto}
   <section class="view" id="v-gelir" hidden><div id="gelir-body" style="display:flex;flex-direction:column;gap:18px"></div></section>
 
   <section class="view" id="v-alisveris" hidden><div id="alisveris-body" style="display:flex;flex-direction:column;gap:18px"></div></section>
+  <section class="view" id="v-arac" hidden><div id="arac-body" style="display:flex;flex-direction:column;gap:18px"></div></section>
   <section class="view" id="v-otelciro" hidden><div id="otelciro-body" style="display:flex;flex-direction:column;gap:18px"></div></section>
   <section class="view" id="v-analiz" hidden><div id="analiz-body" style="display:flex;flex-direction:column;gap:18px"></div></section>
 
@@ -370,6 +371,7 @@ div.cardart{width:100%;max-width:340px;margin:6px auto}
   <button class="tab" data-view="gelir"><svg class="i" viewBox="0 0 24 24"><path d="M7 17V7M4 10l3-3 3 3M17 7v10M14 14l3 3 3-3"/></svg>Gelir</button>
   <button class="tab" data-view="analiz"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Analiz</button>
   <button class="tab" data-view="alisveris"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h2l2.4 12h11.2L21 8H6M9 20h.01M17 20h.01"/></svg>Alışveriş</button>
+  <button class="tab" data-view="arac"><svg class="i" viewBox="0 0 24 24"><path d="M5 17h14v-5l-2-5H7l-2 5zM5 12h14M7 17v2M17 17v2M8 14.5h.01M16 14.5h.01"/></svg>Araç</button>
   <button class="tab" data-view="otelciro"><svg class="i" viewBox="0 0 24 24"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>Otel</button>
   <button class="tab" data-view="asistan"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Asistan</button>
 </div></nav>
@@ -1252,11 +1254,11 @@ function render() {
   const sync = $("#sync");
   sync.textContent = S.mode === "cloud" ? "Hesabınızda kayıtlı" : "Bu cihazda kayıtlı";
   sync.className = "sync" + (S.mode === "cloud" ? " cloud" : "");
-  for (const v of ["ozet", "hesap", "hareket", "gelir", "analiz", "otelciro", "asistan", "alisveris"]) $("#v-" + v).hidden = S.view !== v;
+  for (const v of ["ozet", "hesap", "hareket", "gelir", "analiz", "otelciro", "asistan", "alisveris", "arac"]) $("#v-" + v).hidden = S.view !== v;
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-current", b.dataset.view === S.view ? "page" : "false"));
   $("#fab").hidden = S.view === "asistan" || !S.accounts.length;
   $("#ai-fab").hidden = S.view === "asistan";
-  renderOzet(C); renderHesap(C); renderHareket(C); renderGelir(C); if (S.view === "analiz") renderAnaliz(C); if (S.view === "otelciro") renderOtelTab(); if (S.view === "alisveris") renderAlisveris();
+  renderOzet(C); renderHesap(C); renderHareket(C); renderGelir(C); if (S.view === "analiz") renderAnaliz(C); if (S.view === "otelciro") renderOtelTab(); if (S.view === "alisveris") renderAlisveris(); if (S.view === "arac") renderArac();
   if (S.sheet && ["detail", "sal-month", "otel", "cal-day", "unit", "why"].includes(S.sheet.type)) renderSheet(C);
   setTimeout(hydrateCardPhotos, 0);
 }
@@ -2778,6 +2780,9 @@ document.addEventListener("click", e => {
     case "mk-sort": { const m = mkLoad(); m.sort = el.dataset.mode; mkSave(m); renderAlisveris(); break; }
     case "mk-clear": { const m = mkLoad(); mkSave({items:[], text:"", sort:m.sort}); mkErr = ""; const t = $("#mk-text"); if (t) t.value = ""; renderAlisveris(); break; }
     case "ak-run": akRun(mkLoad().text.split("\n").filter(Boolean), true).then(() => renderAlisveris()); break;
+    case "ar-edit": arEdit = id; renderArac(); { const i = $("#ar-km"); if (i) i.focus(); } break;
+    case "ar-skip": { const t = S.tx.find(x => x.id === id); if (t) putTx({...t, fuel:t.fuel && t.fuel.skip ? null : {skip:true}}); renderArac(); break; }
+    case "ar-save": { const v = Number($("#ar-km").value.replace(/\D/g, "")); if (!(v >= 100 && v < 3e6)) { toast("Km'yi rakamla yazın, örn. 125400"); break; } arEdit = ""; const u = setKm(id, v); if (u) toast(fuelNote(u)); renderArac(); break; }
     case "ik-up": $("#ik-file").click(); break;
     case "ik-add": { const v = $("#ik-text").value.trim(), m = v.match(/^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:tl|₺)?$/i); if (!m) { toast("Ürün adını ve fiyatı yazın. Örn. Omo 9 kg 399,90"); break; } ikAdd([{title:m[1], price:parseTRNumber(m[2])}]); renderAlisveris(); break; }
     case "ik-clear": ikSave([]); renderAlisveris(); break;
@@ -3671,6 +3676,7 @@ EKLİ BELGE: Mesaja bir ${doc.pdf ? "PDF" : "fotoğraf"} eklendi: alışveriş f
 - FİŞ / POS SLİBİ: satıcı adı (desc, kısa: "Migros", "Shell"), tarih, GENEL TOPLAM (KDV dahil; "TOPLAM", "TUTAR", "GENEL TOPLAM"; ara toplam değil), taksit sayısı, ödeme şekli (kart / nakit), kart numarasının son 4 hanesi ("**** 1234", "XXXX XXXX XXXX 1234", "KART NO: 5400 **** **** 1234"). FİŞTEKİ HER ÜRÜN SATIRINI add action'ına "items" olarak ekle (atlama, "diğer" diye birleştirme; en çok 100): {"name":"Torku Kaşar Peyniri 600g","qty":1,"unit":"adet","price":499,"amount":499}. name: marka + ürün + gramaj, fişteki kısaltmayı aç (ör. "TRK KASAR 600G" → "Torku Kaşar 600g"); aynı ürünü her fişte aynı adla yaz. qty: adet ya da tartılan miktar, unit: "adet" | "kg" | "lt", price: BİRİM fiyat, amount: satır toplamı (indirim düşülmüş). Fişte kart numarası görünüyorsa add action'ına "cardLast4":"1234" de yaz. FİŞ GELİNCE SORMADAN KAYDET: tutar ve hesap belliyse actions boş kalmasın. category kalemlere ve satıcıya göre.
   Kart son 4 hanesi HESAPLAR'daki "son4" ya da "bagli_kart_son4" ile eşleşiyorsa doğrudan o hesaba kaydet (kredi kartında "harcama", KMH'ye bağlı banka kartında "cekim"). Nakit ödendiyse nakit kasa hesabı varsa "gider", yoksa sor.
   Kart okunamıyor ya da hiçbir hesapla eşleşmiyorsa actions BOŞ olsun ve "choices" ver: kullanıcının kartları ve KMH'leri için birer seçenek (en çok 4, bankası fişteki bankaya uyan önce). Fişte son 4 hane okunduysa her seçeneğin actions'ına {"op":"edit_account","accountId":"<o hesap>","addCard":"1234"} de ekle; böylece bir dahaki fişte sormadan bulursun.
+- YAKIT FİŞİ (benzin, motorin, LPG): add action'ında "category":"Akaryakıt" yaz ve items'a {"name":"Benzin","qty":<litre>,"unit":"lt","price":<litre fiyatı>,"amount":<tutar>} ekle. Ödeme kuralları diğer fişlerle aynı.
 - TAKSİTLİ ALIŞVERİŞ: fişte ya da POS slibinde taksit varsa ("3 TAKSİT", "6 AY TAKSİT", "TAKSİT SAYISI: 6", "6x") add action'ına "installments":N yaz (kredi kartında "harcama"). amount GENEL TOPLAM olsun (taksit tutarı değil, toplam; vade farkı varsa slipte yazan toplam taksit tutarı × taksit sayısı); slipte yalnız aylık taksit tutarı yazıyorsa amount = aylık tutar × N. Uygulama alışverişi bankadaki gibi sonraki ekstrelere 1/N olarak böler, limitten toplamı düşer, kalan taksitleri kartın "Taksitler" bölümünde gösterir; ayrıca ek kayıt yazma. Taksit sayısı okunamıyorsa tahmin etme, tek çekim yazma: choices ile taksit sayısını sor ("Tek çekim", "3 taksit", "6 taksit", "9 taksit"). Taksit yalnız kredi kartında olur: kart numarası KMH/banka kartına uyuyorsa taksiti yok say ve reply'da belirt. Ekstrede "TAKSİT 2/6" yazan satır yeni alışveriş değil, zaten kayıtlı alışverişin 2. taksitidir.
 - GEÇMİŞ EKSTRE ARŞİVİ: belge bir hesap özetiyse ve ekstre tarihi bugünden 3 günden fazla eskiyse (geçmiş yıllardan toplu yüklenen ekstreler) yalnız {"op":"statement",...} yaz: kart numaralarını, dönem tarihlerini, dönem borcunu, asgariyi, oranları, limiti, puanı oku; "reconcile" (bakiye, puan, limit düzeltmesi), hesabın güncel bakiyesini değiştiren "add" ve "transfer" YAZMA, çünkü bu rakamlar o günün durumudur ve güncel bakiyeyi bozar. Satırları (lines) yine doldur; uygulama yalnız hesabın açılış tarihinden sonraki ve henüz kayıtlı olmayanları ekler, gerisini atlar. reply'da ekstrenin dönemini ve ana rakamlarını tek cümleyle özetle. En son tarihli ekstre güncel oran, limit ve günleri belirler; eski ekstre bunları geri almaz.
 - PUAN KULLANIMI: fişte puanla ödeme varsa ("PUAN KULLANIM", "Bonus kullanıldı", "ParafPara", "WorldPuan", "Maxipuan", "puanla ödenen") kayıt iki parçalıdır: (1) karttan gerçekten çekilen tutar (GENEL TOPLAM − kullanılan puan; slipte "karttan çekilen / tahsil edilen" yazıyorsa o) için "harcama", (2) aynı hesaba, aynı tarih ve açıklamayla {"op":"add","kind":"puan_kullan","amount":<kullanılan puan sayısı>}. 1 puan = 1 ₺ kabul et; slipte puanın TL karşılığı farklı yazıyorsa puan sayısını yaz. Slipte kalan puan da varsa en sona reconcile (points) ekle; böylece uygulamadaki bakiye fişteki bakiyeyle doğrulanıp eşitlenir. HESAPLAR'daki puan, kullanılan puandan azsa reply'da belirt.
@@ -3804,6 +3810,84 @@ function applyActions(actions, opt = {}) {
   applyActions.failed = failed;
   return out;
 }
+// ---------- araç: yakıt ve km ----------
+// km, yakıt harcamasının üzerinde durur (t.fuel); harcama silinince yakıt kaydı da gider
+let arWait = null, arEdit = "";
+const nfKm = new Intl.NumberFormat("tr-TR");
+const isFuel = t => !!t && !t.transferId && !t.adj && ["harcama", "gider", "cekim", "nakit"].includes(t.kind)
+  && !/ekstre|ozet|harcamalari/.test(norm(t.desc || "")) && (!!t.fuel || t.category === "Akaryakıt" || /akaryakit|benzin|motorin|mazot|\blpg\b|\bdizel\b|eurodiesel/.test(norm((t.items || []).map(i => i.name).join(" ") + (t.category ? "" : " " + (t.desc || "")))));
+const fuelList = all => S.tx.filter(t => isFuel(t) && (all || !(t.fuel && t.fuel.skip))).sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0));
+const litersOf = t => (t.items || []).reduce((n, i) => n + (/^(lt|l|litre)$/i.test(i.unit || "") && i.qty > 0 ? i.qty : 0), 0);
+// iki km kaydı arasında yakılan = önceki km kaydından bu yana alınanlar (bu seferki hariç)
+function fuelStats() {
+  const segs = []; let start = null, tl = 0, lt = 0, ltOk = true;
+  for (const t of fuelList()) {
+    const km = t.fuel && t.fuel.km;
+    if (km && (!start || km > start.fuel.km)) {
+      if (start) segs.push({from:start, to:t, dist:km - start.fuel.km, tl:r2(tl), lt:ltOk ? lt : 0});
+      start = t; tl = 0; lt = 0; ltOk = true;
+    }
+    if (start) { tl += t.amount; const l = litersOf(t); if (l) lt += l; else ltOk = false; }
+  }
+  const dist = segs.reduce((n, x) => n + x.dist, 0), sum = segs.reduce((n, x) => n + x.tl, 0);
+  return {segs, dist, perKm:dist ? sum / dist : 0};
+}
+const segText = g => nfKm.format(g.dist) + " km'de " + money(g.tl) + " yakıt yakmış · km başı " + money(g.tl / g.dist) + " (100 km: " + money(g.tl / g.dist * 100) + ")" + (g.lt ? " · 100 km'de " + nfKm.format(Math.round(g.lt / g.dist * 1000) / 10) + " lt" : "");
+function fuelNote(t) {
+  if (!t.fuel || !t.fuel.km) return "Aracın km'sini yazın (örn. 125400), yakıt hesabını çıkarayım.";
+  const g = fuelStats().segs.find(x => x.to.id === t.id); if (g) return "Araç " + segText(g);
+  const before = fuelList().filter(x => x.id !== t.id && x.fuel && x.fuel.km && x.date <= t.date).pop();
+  return before && before.fuel.km >= t.fuel.km ? "Girdiğiniz km (" + nfKm.format(t.fuel.km) + ") önceki kayıttan (" + nfKm.format(before.fuel.km) + ") büyük değil; Araç sekmesinden düzeltin."
+    : "Yakıt ve km kaydedildi. Bir sonraki yakıtta km başı maliyeti söyleyeceğim.";
+}
+function setKm(id, km) { const t = S.tx.find(x => x.id === id); if (!t) return null; const u = {...t, fuel:{km}}; putTx(u); return u; }
+// cümledeki km'yi ayır: tutar sanılmasın
+function kmIn(text) {
+  const num = "(\\d{1,3}(?:[. ]\\d{3})+|\\d{3,7})";
+  const m = text.match(new RegExp("(?:\\bkm\\b|kilometre)(?:['’]?(?:si|m|miz|de|sinde))?\\s*[:=]?\\s*" + num + "(?:\\s*['’]?(?:de|da|te|ta)\\b)?", "i"))
+    || text.match(new RegExp(num + "\\s*(?:km\\b|kilometre)(?:['’]?(?:de|da|deyim)\\b)?", "i"));
+  if (!m) return null;
+  const km = Number(m[1].replace(/\D/g, "")); if (!(km >= 100 && km < 3e6)) return null;
+  return {km, rest:text.replace(m[0], " ").replace(/\s+/g, " ").replace(/^[\s,.;:-]+|[\s,;:-]+$/g, "")};
+}
+const openFuel = max => fuelList().filter(t => !(t.fuel && t.fuel.km) && Date.now() - (t.created || 0) < max).pop();
+// asistana gelen mesaj: yalnız km ise kayda bağla, harcamayla birlikteyse km'yi ayırıp harcamaya taşı
+function fuelInput(text, doc) {
+  const bare = !doc && text.match(/^(\d{1,3}(?:\.\d{3})+|\d{4,7})$/);
+  let f = bare && openFuel(36e5) ? {km:Number(bare[1].replace(/\D/g, "")), rest:""} : kmIn(text);
+  if (!f) return null;
+  const only = !doc && !norm(f.rest).replace(/\b(arac\w*|araba\w*|yakit|su an|suan|guncel|oldu|simdi|km|gosterge\w*)\b/g, "").replace(/[^a-z0-9]/g, "");
+  if (only) {
+    const t = openFuel(7 * 864e5);
+    if (t) return {reply:fuelNote(setKm(t.id, f.km))};
+    arWait = {km:f.km, at:Date.now()}; return {reply:"Km'yi not aldım (" + nfKm.format(f.km) + "). Yakıt fişini şimdi atın ya da tutarı yazın."};
+  }
+  if (!doc && !/benzin|mazot|motorin|lpg|dizel|yakit|depo|shell|opet|petrol/.test(norm(f.rest))) return null;
+  return f;
+}
+const withKm = (list, km) => (Array.isArray(list) ? list : []).map(a => km && a && a.op === "add" ? {...a, km} : a);
+function renderArac() {
+  const box = $("#arac-body"); if (!box) return;
+  const L = fuelList(true), st = fuelStats(), last = st.segs[st.segs.length - 1], per = iso(today()).slice(0, 7);
+  const month = fuelList().filter(t => t.date.slice(0, 7) === per).reduce((n, t) => n + t.amount, 0);
+  const inp = "border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;padding:10px;min-width:0;flex:1";
+  const row = (k, v) => '<div class="row"><div class="main"><span class="t">' + k + '</span></div><div class="amt num">' + v + '</div></div>';
+  let h = '<div class="block"><div class="block-h"><h2>Araç</h2><span>Yakıt ve km</span></div><div class="list">'
+    + row("Bu ay yakıt", money(month))
+    + (st.perKm ? row("Ortalama km başı", money(st.perKm)) + row("Ortalama 100 km", money(st.perKm * 100)) : "") + '</div>'
+    + (last ? '<p class="note">Son hesap: araç ' + esc(segText(last)) + '</p>' : '<p class="note">Hesap için km yazılmış en az iki yakıt kaydı gerekir.</p>') + '</div>';
+  h += '<div class="block"><div class="block-h"><h2>Yakıt alımları</h2><span>' + L.length + ' kayıt</span></div>'
+    + (L.length ? '<div class="list">' + L.slice().reverse().slice(0, 60).map(t => {
+        const g = st.segs.find(x => x.to.id === t.id), km = t.fuel && t.fuel.km, lt = litersOf(t);
+        return '<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px"><span><b>' + esc(fmtDY(parseISO(t.date))) + '</b> <span class="s">' + esc(t.desc || "Yakıt") + '</span></span><span class="num">' + money(t.amount) + '</span></div>'
+          + '<div class="s" style="white-space:normal">' + (t.fuel && t.fuel.skip ? "Bu araca sayılmıyor" : km ? nfKm.format(km) + " km" : "km girilmedi") + (lt ? " · " + nfKm.format(lt) + " lt" : "") + (g ? " · " + nfKm.format(g.dist) + " km'de " + money(g.tl) + ", km başı " + money(g.tl / g.dist) : "") + '</div>'
+          + (arEdit === t.id ? '<div class="btns" style="align-items:center"><input id="ar-km" inputmode="numeric" placeholder="Km" value="' + (km || "") + '" style="' + inp + '"><button class="btn sm" data-act="ar-save" data-id="' + t.id + '" style="flex:0 0 auto">Kaydet</button></div>'
+            : '<button class="link" data-act="ar-edit" data-id="' + t.id + '">' + (km ? "Km düzelt" : "Km ekle") + '</button> <button class="link" style="margin-left:14px" data-act="ar-skip" data-id="' + t.id + '">' + (t.fuel && t.fuel.skip ? "Araca say" : "Araca sayma") + '</button>') + '</div>';
+      }).join("") + '</div>' : '<p class="note">Henüz yakıt kaydı yok. Asistana yakıt fişini atıp km yazın.</p>')
+    + '<p class="note">Hesap, her alınan yakıtın bir sonraki alıma kadar yakıldığını varsayar.</p></div>';
+  box.innerHTML = h;
+}
+
 // fişteki son 4 hane tek bir karta / banka kartına uyuyorsa o hesap
 function cardMatch(c4) { const m = S.accounts.filter(a => (a.type === "kart" || a.type === "kmh") && (a.last4 === c4 || (a.cards || []).includes(c4))); return m.length === 1 ? m[0] : null; }
 function applyCore(actions) {
@@ -4207,7 +4291,9 @@ function applyCore(actions) {
     if (Array.isArray(x.items)) { const it = x.items.filter(i => i && String(i.name || "").trim()).slice(0, 100).map(i => { const o = {name:String(i.name).trim().slice(0, 60), amount:Number(i.amount) > 0 ? r2(Number(i.amount)) : null}; const q = Number(i.qty), p = Number(i.price); if (q > 0) o.qty = Math.round(q * 1000) / 1000; if (i.unit) o.unit = String(i.unit).slice(0, 8); if (p > 0) o.price = r2(p); if (o.amount == null && o.price) o.amount = r2(o.price * (o.qty || 1)); return o; }); if (it.length) t.items = it; }
     const pchk = kind === "odeme" && (a.type === "kart" || a.type === "kredi") ? payCheck(a, t.amount, date) : "";
     const before = t.items ? new Map(products().map(p => [p.key, p.buys[0]])) : null;
-    putTx(t); out.push({op:"add", tx:t}); if (pchk) out.push({op:"note", label:pchk});
+    if (isFuel(t)) { const km = Number(x.km) || (arWait && Date.now() - arWait.at < 36e5 ? arWait.km : 0); if (km) { t.fuel = {km}; arWait = null; if (!t.category) t.category = "Akaryakıt"; } }
+    else if (Number(x.km)) { t.fuel = {km:Number(x.km)}; if (!t.category) t.category = "Akaryakıt"; }
+    putTx(t); out.push({op:"add", tx:t}); if (isFuel(t)) out.push({op:"note", label:fuelNote(t)}); if (pchk) out.push({op:"note", label:pchk});
     if (before) {
       const ch = [];
       for (const i of t.items) { const old = before.get(norm(i.name).replace(/\s+/g, " ").trim()), now = unitPrice(i); if (old && old.price != null && now != null && Math.abs(now - old.price) >= 0.5) ch.push(i.name + ": " + money(old.price) + " → " + money(now) + " (" + fmtDY(parseISO(old.date)) + ")"); }
@@ -4538,12 +4624,16 @@ async function ask(text, doc, re) {
 }
 async function askCore(text, doc, re) {
   text = String(text || "").trim(); if (!text && !doc) return;
+  const full = text, fuel = fuelInput(text, doc);
+  if (fuel && !fuel.reply) text = fuel.rest;
+  const km = fuel && fuel.km;
   if (!re && !doc && !S.accounts.length && !salSet() && !/gitmedim|mesai|izin|calis|gelmedim|maas|otel|zes|kwh|son odeme|fatura/.test(norm(text))) { S.chat.push({role:"user", text}, {role:"bot", text:"Önce en az bir hesap ekleyin; sonra harcamalarınızı buradan kaydedebilirim."}); chatSave(); renderChat(); return; }
   let bot;
   if (re) { bot = re.bot; bot.pending = true; bot.queued = false; bot.text = doc ? "Belgeyi okuyorum…" : "Düşünüyorum…"; }
-  else { S.chat.push(doc ? {role:"user", text, doc:doc.id, docPdf:doc.pdf} : {role:"user", text}); bot = {role:"bot", text:doc ? "Belgeyi okuyorum…" : "Düşünüyorum…", pending:true}; S.chat.push(bot); }
+  else { S.chat.push(doc ? {role:"user", text:full, doc:doc.id, docPdf:doc.pdf} : {role:"user", text:full}); bot = {role:"bot", text:doc ? "Belgeyi okuyorum…" : "Düşünüyorum…", pending:true}; S.chat.push(bot); }
   renderChat();
   const offline = navigator.onLine === false; let netFail = offline;
+  if (fuel && fuel.reply) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = fuel.reply; chatSave(); renderChat(); return; }
   const da = !doc && drawAnswer(text); if (da) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = da; chatSave(); renderChat(); setTimeout(() => openSheet({type:"draws"}), 80); return; }
   const shop = !doc && mkIntent(text); if (shop) { bot.text = "Marketlerden güncel fiyatlara bakıyorum…"; renderChat(); try { bot.text = await mkAnswer(text, shop); bot.mk = shop.length > 0; } catch (e) { bot.text = e.message; bot.mk = false; } bot.pending = false; bot.via = "local"; bot.applied = []; chatSave(); renderChat();
     if (bot.mk) akRun(mkLoad().text.split("\n").filter(Boolean)).then(hits => { const add = hits && hits.length ? "Aktüel (yaklaşan indirim, doğrulayın):\n" + hits.slice(0, 6).map(h => "• " + akLine(h)).join("\n") : hits ? "Aktüel: listenizde yok." : akErr; if (add) { bot.text += "\n\n" + add; chatSave(); renderChat(); } });
@@ -4568,7 +4658,7 @@ async function askCore(text, doc, re) {
     try { result = await gemini(doc ? {text:promptFor(text, doc), media:[{mime:doc.mime, b64:doc.b64}]} : promptFor(text)); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
   }
-  if (doc && !result && gemOn() && netFail) { enqueue(bot, text, doc, re); return; }
+  if (doc && !result && gemOn() && netFail) { enqueue(bot, full, doc, re); return; }
   if (doc && !result) { // belge yalnız Gemini ile okunur
     bot.pending = false; bot.text = gemOn() ? "Belgeyi şu an okuyamadım. " + (S.aiNote || "") : "Fiş ve dekont okumak için Hesaplar → Veri ve yedek → Asistan (Gemini) bölümünden anahtar girin.";
     chatSave(); renderChat(); return;
@@ -4581,7 +4671,8 @@ async function askCore(text, doc, re) {
   if (fix && result) S.fix = null;
   if (!result && !localCorrect(text)) { const rc = recall(text); if (rc) { result = rc; via = "learned"; } }
   if (!result) { result = localParse(text); via = "local"; }
-  if (!doc && via === "local" && result.unknown && gemOn() && netFail) { enqueue(bot, text, null, re); return; }
+  if (!doc && via === "local" && result.unknown && gemOn() && netFail) { enqueue(bot, full, null, re); return; }
+  if (km) { result = {...result, actions:withKm(result.actions, km)}; choices = choices.map(c => ({...c, actions:withKm(c.actions, km), remember:""})); }
   // model kart sorsa da fişteki son 4 hane kayıtlı bir karta uyuyorsa sormadan işle
   if (doc && choices.length && !(result.actions || []).length) {
     for (const ch of choices) {
@@ -4598,10 +4689,10 @@ async function askCore(text, doc, re) {
       const again = await gemini({text:promptFor(text, doc) + "\n\nÖNEMLİ: Bu belgeyi az önce okudun ama uygulamaya HİÇBİR kayıt yazılamadı: " + JSON.stringify(failed.length ? failed : result.actions || []) + ". Belgeyi yeniden oku. Alışveriş fişi ya da slipse MUTLAKA HESAPLAR'daki bir id ile \"add\" yaz (amount, date, items, cardLast4). Kart belirsizse actions boş, choices ver.", media:[{mime:doc.mime, b64:doc.b64}]});
       if (again && typeof again === "object") {
         applyActions.docId = doc.id;
-        try { applied = applyActions(again.actions, {byUser}); } finally { applyActions.docId = null; }
+        try { applied = applyActions(withKm(again.actions, km), {byUser}); } finally { applyActions.docId = null; }
         const more = applyActions.failed || [];
         if (applied.length) { failed = more; result = again; }
-        else { failed = failed.concat(more); choices = (Array.isArray(again.choices) ? again.choices : []).filter(c => c && c.label && Array.isArray(c.actions) && c.actions.length).slice(0, 4).map(c => ({label:String(c.label).slice(0, 60), actions:c.actions, remember:""})); if (choices.length) result = {...result, reply:again.reply || "Hangi karttan?"}; }
+        else { failed = failed.concat(more); choices = (Array.isArray(again.choices) ? again.choices : []).filter(c => c && c.label && Array.isArray(c.actions) && c.actions.length).slice(0, 4).map(c => ({label:String(c.label).slice(0, 60), actions:withKm(c.actions, km), remember:""})); if (choices.length) result = {...result, reply:again.reply || "Hangi karttan?"}; }
       }
     } catch (e) {}
   }
@@ -4622,7 +4713,7 @@ async function askCore(text, doc, re) {
     try {
       const again = await gemini(promptFor(text) + "\n\nÖNEMLİ: Bu mesaja verdiğin önceki yanıtın şu kısmı uygulamada HİÇBİR değişiklik yapmadı (geçersiz op, yanlış id ya da boş actions): " + JSON.stringify(failed.length ? failed : result.actions || []) + ". Yalnız yukarıda tanımlı op'ları ve HESAPLAR'daki id'leri kullanarak YALNIZ uygulanamayan kısım için actions yaz. Yapılamıyorsa actions boş olsun ve reply'da neyin eksik olduğunu sor; 'yaptım' deme.");
       if (again && typeof again === "object") {
-        const more = applyActions(again.actions, {byUser}), still = applyActions.failed || []; applied = applied.concat(more);
+        const more = applyActions(withKm(again.actions, km), {byUser}), still = applyActions.failed || []; applied = applied.concat(more);
         if (more.length) { failed = still; result = {...result, reply:again.reply || result.reply, actions:(result.actions || []).concat(again.actions || [])}; }
         else if (!claims(again) && /\?/.test(String(again.reply || ""))) { failed = []; result = {...result, reply:again.reply}; } // eksik bilgiyi soruyor
       }
