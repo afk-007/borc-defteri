@@ -417,7 +417,7 @@ const CAT_WORDS = [
 // ---------- state ----------
 const S = {accounts:[], tx:[], chat:[], view:"ozet", filterAcc:"all", mode:"local", sheet:null, armed:null, aiNote:"", rates:null, recurring:[], salary:{settings:null, days:{}}, hotel:{name:"Garden Terrace Otel", elec:{}, charges:[], payments:[]}, bills:[], units:[], memory:[], extraCats:[], people:[]};
 // defterdeki ek listeler: mülk/proje, asistanın öğrendikleri, kullanıcının eklediği kategoriler, kişiler
-const EXTRA_KEYS = ["units", "memory", "extraCats", "people", "learned", "draws", "hotelPos", "autopay"];
+const EXTRA_KEYS = ["units", "memory", "extraCats", "people", "learned", "draws", "hotelPos", "autopay", "cars"];
 const pickExtras = src => Object.fromEntries(EXTRA_KEYS.map(k => [k, JSON.parse(JSON.stringify((src && src[k]) || []))]));
 function applyExtras(src) { for (const k of EXTRA_KEYS) S[k] = JSON.parse(JSON.stringify((src && src[k]) || [])); for (const c of S.extraCats) if (!CATS.includes(c)) CATS.splice(CATS.length - 1, 0, c); }
 let ledgerRef = null, txCol = null, digestRef = null, digestChecked = false, sampleP = null, sampleOff = false;
@@ -1159,6 +1159,7 @@ function markDone(rid, period, val) {
   });
 }
 function putTx(t) {
+  if (!(t.fuel && t.fuel.car) && activeCar().id !== "c1" && Date.now() - (t.created || 0) < 6e4 && !S.tx.some(x => x.id === t.id) && isFuel(t)) t.fuel = {...t.fuel, car:activeCar().id};
   if (applyActions.docId && !t.docId && !S.tx.some(x => x.id === t.id)) t.docId = applyActions.docId; // belgeden gelen yeni kayıt: fotoğrafı bağla
   S.tx =S.tx.filter(x => x.id !== t.id).concat([t]);
   if (t.recurringId && t.period) { markDone(t.recurringId, t.period, t.id); saveAccounts(); }
@@ -2781,7 +2782,11 @@ document.addEventListener("click", e => {
     case "mk-clear": { const m = mkLoad(); mkSave({items:[], text:"", sort:m.sort}); mkErr = ""; const t = $("#mk-text"); if (t) t.value = ""; renderAlisveris(); break; }
     case "ak-run": akRun(mkLoad().text.split("\n").filter(Boolean), true).then(() => renderAlisveris()); break;
     case "ar-edit": arEdit = id; renderArac(); { const i = $("#ar-km"); if (i) i.focus(); } break;
-    case "ar-skip": { const t = S.tx.find(x => x.id === id); if (t) putTx({...t, fuel:t.fuel && t.fuel.skip ? null : {skip:true}}); renderArac(); break; }
+    case "ar-skip": { const t = S.tx.find(x => x.id === id); if (t) putTx({...t, fuel:{...t.fuel, skip:!(t.fuel && t.fuel.skip)}}); renderArac(); break; }
+    case "ar-car": arDel = arEdit = ""; saveCars(cars().map(c => ({...c, on:c.id === id}))); renderArac(); break;
+    case "ar-add": { const name = $("#ar-name").value.trim().slice(0, 30); if (!name) { toast("Araç adını ya da plakayı yazın"); break; } if (cars().some(c => norm(c.name) === norm(name))) { toast("Bu adda bir araç zaten var"); break; } arDel = arEdit = ""; saveCars(cars().map(c => ({...c, on:false})).concat([{id:uid(), name, on:true}])); renderArac(); toast(name + " eklendi ve seçildi"); break; }
+    case "ar-rename": { const name = $("#ar-rename").value.trim().slice(0, 30), cur = activeCar().id; if (!name) { toast("Araç adı boş olamaz"); break; } saveCars(cars().map(c => c.id === cur ? {...c, name} : c)); renderArac(); toast("Araç adı güncellendi"); break; }
+    case "ar-del": { const c = activeCar(), n = fuelList(true, c.id).length; if (cars().length < 2) break; if (n) { toast("Bu araçta " + n + " yakıt kaydı var. Önce kayıtları başka araca taşıyın; satıldıysa listede kalabilir."); break; } if (arDel !== c.id) { arDel = c.id; renderArac(); break; } arDel = ""; const rest = cars().filter(x => x.id !== c.id); saveCars(rest.map((x, i) => ({...x, on:i === rest.length - 1}))); renderArac(); toast(c.name + " silindi"); break; }
     case "ar-save": { const v = Number($("#ar-km").value.replace(/\D/g, "")); if (!(v >= 100 && v < 3e6)) { toast("Km'yi rakamla yazın, örn. 125400"); break; } arEdit = ""; const u = setKm(id, v); if (u) toast(fuelNote(u)); renderArac(); break; }
     case "ik-up": $("#ik-file").click(); break;
     case "ik-add": { const v = $("#ik-text").value.trim(), m = v.match(/^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:tl|₺)?$/i); if (!m) { toast("Ürün adını ve fiyatı yazın. Örn. Omo 9 kg 399,90"); break; } ikAdd([{title:m[1], price:parseTRNumber(m[2])}]); renderAlisveris(); break; }
@@ -3812,16 +3817,22 @@ function applyActions(actions, opt = {}) {
 }
 // ---------- araç: yakıt ve km ----------
 // km, yakıt harcamasının üzerinde durur (t.fuel); harcama silinince yakıt kaydı da gider
-let arWait = null, arEdit = "";
+let arWait = null, arEdit = "", arDel = "";
+const cars = () => S.cars && S.cars.length ? S.cars : [{id:"c1", name:"Aracım"}];
+const activeCar = () => cars().find(c => c.on) || cars()[0];
+const carOf = t => (t.fuel && t.fuel.car) || "c1";
+const carName = id => (cars().find(c => c.id === id) || {}).name || "";
+const carIn = text => { const n = " " + norm(text) + " "; const hit = cars().filter(c => norm(c.name).length >= 2 && !/^(aracim|arabam|arac|araba)$/.test(norm(c.name)) && n.includes(" " + norm(c.name))); return hit.length === 1 ? hit[0].id : ""; };
+function saveCars(list) { S.cars = list; saveAccounts(); render(); }
 const nfKm = new Intl.NumberFormat("tr-TR");
 const isFuel = t => !!t && !t.transferId && !t.adj && ["harcama", "gider", "cekim", "nakit"].includes(t.kind)
   && !/ekstre|ozet|harcamalari/.test(norm(t.desc || "")) && (!!t.fuel || t.category === "Akaryakıt" || /akaryakit|benzin|motorin|mazot|\blpg\b|\bdizel\b|eurodiesel/.test(norm((t.items || []).map(i => i.name).join(" ") + (t.category ? "" : " " + (t.desc || "")))));
-const fuelList = all => S.tx.filter(t => isFuel(t) && (all || !(t.fuel && t.fuel.skip))).sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0));
+const fuelList = (all, car) => S.tx.filter(t => isFuel(t) && (all || !(t.fuel && t.fuel.skip)) && (!car || carOf(t) === car)).sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0));
 const litersOf = t => (t.items || []).reduce((n, i) => n + (/^(lt|l|litre)$/i.test(i.unit || "") && i.qty > 0 ? i.qty : 0), 0);
 // iki km kaydı arasında yakılan = önceki km kaydından bu yana alınanlar (bu seferki hariç)
-function fuelStats() {
+function fuelStats(car = activeCar().id) {
   const segs = []; let start = null, tl = 0, lt = 0, ltOk = true;
-  for (const t of fuelList()) {
+  for (const t of fuelList(false, car)) {
     const km = t.fuel && t.fuel.km;
     if (km && (!start || km > start.fuel.km)) {
       if (start) segs.push({from:start, to:t, dist:km - start.fuel.km, tl:r2(tl), lt:ltOk ? lt : 0});
@@ -3835,12 +3846,13 @@ function fuelStats() {
 const segText = g => nfKm.format(g.dist) + " km'de " + money(g.tl) + " yakıt yakmış · km başı " + money(g.tl / g.dist) + " (100 km: " + money(g.tl / g.dist * 100) + ")" + (g.lt ? " · 100 km'de " + nfKm.format(Math.round(g.lt / g.dist * 1000) / 10) + " lt" : "");
 function fuelNote(t) {
   if (!t.fuel || !t.fuel.km) return "Aracın km'sini yazın (örn. 125400), yakıt hesabını çıkarayım.";
-  const g = fuelStats().segs.find(x => x.to.id === t.id); if (g) return "Araç " + segText(g);
-  const before = fuelList().filter(x => x.id !== t.id && x.fuel && x.fuel.km && x.date <= t.date).pop();
+  const who = cars().length > 1 ? carName(carOf(t)) : "Araç";
+  const g = fuelStats(carOf(t)).segs.find(x => x.to.id === t.id); if (g) return who + " " + segText(g);
+  const before = fuelList(false, carOf(t)).filter(x => x.id !== t.id && x.fuel && x.fuel.km && x.date <= t.date).pop();
   return before && before.fuel.km >= t.fuel.km ? "Girdiğiniz km (" + nfKm.format(t.fuel.km) + ") önceki kayıttan (" + nfKm.format(before.fuel.km) + ") büyük değil; Araç sekmesinden düzeltin."
     : "Yakıt ve km kaydedildi. Bir sonraki yakıtta km başı maliyeti söyleyeceğim.";
 }
-function setKm(id, km) { const t = S.tx.find(x => x.id === id); if (!t) return null; const u = {...t, fuel:{km}}; putTx(u); return u; }
+function setKm(id, km, car) { const t = S.tx.find(x => x.id === id); if (!t) return null; const u = {...t, fuel:{...t.fuel, km, ...(car ? {car} : {})}}; putTx(u); return u; }
 // cümledeki km'yi ayır: tutar sanılmasın
 function kmIn(text) {
   const num = "(\\d{1,3}(?:[. ]\\d{3})+|\\d{3,7})";
@@ -3853,26 +3865,33 @@ function kmIn(text) {
 const openFuel = max => fuelList().filter(t => !(t.fuel && t.fuel.km) && Date.now() - (t.created || 0) < max).pop();
 // asistana gelen mesaj: yalnız km ise kayda bağla, harcamayla birlikteyse km'yi ayırıp harcamaya taşı
 function fuelInput(text, doc) {
+  const car = carIn(text);
   const bare = !doc && text.match(/^(\d{1,3}(?:\.\d{3})+|\d{4,7})$/);
   let f = bare && openFuel(36e5) ? {km:Number(bare[1].replace(/\D/g, "")), rest:""} : kmIn(text);
-  if (!f) return null;
-  const only = !doc && !norm(f.rest).replace(/\b(arac\w*|araba\w*|yakit|su an|suan|guncel|oldu|simdi|km|gosterge\w*)\b/g, "").replace(/[^a-z0-9]/g, "");
+  if (!f) return car && /benzin|mazot|motorin|lpg|dizel|yakit/.test(norm(text)) ? {car, rest:text} : null;
+  f.car = car;
+  const only = !doc && !norm(f.rest).replace(car ? norm(carName(car)) : "", "").replace(/\b(arac\w*|araba\w*|yakit|su an|suan|guncel|oldu|simdi|km|gosterge\w*)\b/g, "").replace(/[^a-z0-9]/g, "");
   if (only) {
     const t = openFuel(7 * 864e5);
-    if (t) return {reply:fuelNote(setKm(t.id, f.km))};
-    arWait = {km:f.km, at:Date.now()}; return {reply:"Km'yi not aldım (" + nfKm.format(f.km) + "). Yakıt fişini şimdi atın ya da tutarı yazın."};
+    if (t) return {reply:fuelNote(setKm(t.id, f.km, car))};
+    arWait = {km:f.km, car, at:Date.now()}; return {reply:"Km'yi not aldım (" + nfKm.format(f.km) + "). Yakıt fişini şimdi atın ya da tutarı yazın."};
   }
-  if (!doc && !/benzin|mazot|motorin|lpg|dizel|yakit|depo|shell|opet|petrol/.test(norm(f.rest))) return null;
+  if (!doc && !car && !/benzin|mazot|motorin|lpg|dizel|yakit|depo|shell|opet|petrol/.test(norm(f.rest))) return null;
   return f;
 }
-const withKm = (list, km) => (Array.isArray(list) ? list : []).map(a => km && a && a.op === "add" ? {...a, km} : a);
+const withKm = (list, f) => (Array.isArray(list) ? list : []).map(a => f && (f.km || f.car) && a && a.op === "add" ? {...a, ...(f.km ? {km:f.km} : {}), ...(f.car ? {car:f.car} : {})} : a);
 function renderArac() {
   const box = $("#arac-body"); if (!box) return;
-  const L = fuelList(true), st = fuelStats(), last = st.segs[st.segs.length - 1], per = iso(today()).slice(0, 7);
-  const month = fuelList().filter(t => t.date.slice(0, 7) === per).reduce((n, t) => n + t.amount, 0);
+  const car = activeCar(), many = cars().length > 1, L = fuelList(true, car.id), st = fuelStats(car.id), last = st.segs[st.segs.length - 1], per = iso(today()).slice(0, 7);
+  const month = fuelList(false, car.id).filter(t => t.date.slice(0, 7) === per).reduce((n, t) => n + t.amount, 0);
   const inp = "border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;padding:10px;min-width:0;flex:1";
   const row = (k, v) => '<div class="row"><div class="main"><span class="t">' + k + '</span></div><div class="amt num">' + v + '</div></div>';
-  let h = '<div class="block"><div class="block-h"><h2>Araç</h2><span>Yakıt ve km</span></div><div class="list">'
+  let h = '<div class="block"><div class="block-h"><h2>Araçlarım</h2><span>Yeni yakıt seçili araca yazılır</span></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + cars().map(c => '<button class="btn sm' + (c.id === car.id ? ' pri' : '') + '" style="flex:0 0 auto" data-act="ar-car" data-id="' + c.id + '">' + esc(c.name) + '</button>').join("") + '</div>'
+    + '<div class="btns" style="align-items:center"><input id="ar-name" placeholder="Yeni araç adı ya da plaka" style="' + inp + '"><button class="btn sm" data-act="ar-add" style="flex:0 0 auto">Araç ekle</button></div>'
+    + '<details' + (arDel ? ' open' : '') + '><summary class="s" style="cursor:pointer">Seçili aracı düzelt</summary><div class="btns" style="align-items:center"><input id="ar-rename" value="' + esc(car.name) + '" style="' + inp + '"><button class="btn sm" data-act="ar-rename" style="flex:0 0 auto">Adı kaydet</button></div>'
+    + (many ? '<button class="link" data-act="ar-del">' + (arDel === car.id ? "Silmek için tekrar dokunun" : "Bu aracı sil") + '</button>' : "") + '</details></div>';
+  h += '<div class="block"><div class="block-h"><h2>' + esc(car.name) + '</h2><span>Yakıt ve km</span></div><div class="list">'
     + row("Bu ay yakıt", money(month))
     + (st.perKm ? row("Ortalama km başı", money(st.perKm)) + row("Ortalama 100 km", money(st.perKm * 100)) : "") + '</div>'
     + (last ? '<p class="note">Son hesap: araç ' + esc(segText(last)) + '</p>' : '<p class="note">Hesap için km yazılmış en az iki yakıt kaydı gerekir.</p>') + '</div>';
@@ -3882,10 +3901,12 @@ function renderArac() {
         return '<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px"><span><b>' + esc(fmtDY(parseISO(t.date))) + '</b> <span class="s">' + esc(t.desc || "Yakıt") + '</span></span><span class="num">' + money(t.amount) + '</span></div>'
           + '<div class="s" style="white-space:normal">' + (t.fuel && t.fuel.skip ? "Bu araca sayılmıyor" : km ? nfKm.format(km) + " km" : "km girilmedi") + (lt ? " · " + nfKm.format(lt) + " lt" : "") + (g ? " · " + nfKm.format(g.dist) + " km'de " + money(g.tl) + ", km başı " + money(g.tl / g.dist) : "") + '</div>'
           + (arEdit === t.id ? '<div class="btns" style="align-items:center"><input id="ar-km" inputmode="numeric" placeholder="Km" value="' + (km || "") + '" style="' + inp + '"><button class="btn sm" data-act="ar-save" data-id="' + t.id + '" style="flex:0 0 auto">Kaydet</button></div>'
-            : '<button class="link" data-act="ar-edit" data-id="' + t.id + '">' + (km ? "Km düzelt" : "Km ekle") + '</button> <button class="link" style="margin-left:14px" data-act="ar-skip" data-id="' + t.id + '">' + (t.fuel && t.fuel.skip ? "Araca say" : "Araca sayma") + '</button>') + '</div>';
+            : '<button class="link" data-act="ar-edit" data-id="' + t.id + '">' + (km ? "Km düzelt" : "Km ekle") + '</button> <button class="link" style="margin-left:14px" data-act="ar-skip" data-id="' + t.id + '">' + (t.fuel && t.fuel.skip ? "Araca say" : "Araca sayma") + '</button>'
+              + (many ? '<select class="ar-move" data-id="' + t.id + '" style="margin-left:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;padding:4px"><option value="">Taşı…</option>' + cars().filter(c => c.id !== car.id).map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select>' : "")) + '</div>';
       }).join("") + '</div>' : '<p class="note">Henüz yakıt kaydı yok. Asistana yakıt fişini atıp km yazın.</p>')
     + '<p class="note">Hesap, her alınan yakıtın bir sonraki alıma kadar yakıldığını varsayar.</p></div>';
   box.innerHTML = h;
+  box.querySelectorAll(".ar-move").forEach(el => { el.onchange = () => { const t = S.tx.find(x => x.id === el.dataset.id); if (!t || !el.value) return; putTx({...t, fuel:{...t.fuel, car:el.value}}); toast(carName(el.value) + " aracına taşındı"); renderArac(); }; });
 }
 
 // fişteki son 4 hane tek bir karta / banka kartına uyuyorsa o hesap
@@ -4291,8 +4312,9 @@ function applyCore(actions) {
     if (Array.isArray(x.items)) { const it = x.items.filter(i => i && String(i.name || "").trim()).slice(0, 100).map(i => { const o = {name:String(i.name).trim().slice(0, 60), amount:Number(i.amount) > 0 ? r2(Number(i.amount)) : null}; const q = Number(i.qty), p = Number(i.price); if (q > 0) o.qty = Math.round(q * 1000) / 1000; if (i.unit) o.unit = String(i.unit).slice(0, 8); if (p > 0) o.price = r2(p); if (o.amount == null && o.price) o.amount = r2(o.price * (o.qty || 1)); return o; }); if (it.length) t.items = it; }
     const pchk = kind === "odeme" && (a.type === "kart" || a.type === "kredi") ? payCheck(a, t.amount, date) : "";
     const before = t.items ? new Map(products().map(p => [p.key, p.buys[0]])) : null;
-    if (isFuel(t)) { const km = Number(x.km) || (arWait && Date.now() - arWait.at < 36e5 ? arWait.km : 0); if (km) { t.fuel = {km}; arWait = null; if (!t.category) t.category = "Akaryakıt"; } }
-    else if (Number(x.km)) { t.fuel = {km:Number(x.km)}; if (!t.category) t.category = "Akaryakıt"; }
+    if (isFuel(t)) { const w = arWait && Date.now() - arWait.at < 36e5 ? arWait : null, km = Number(x.km) || (w ? w.km : 0), car = x.car || (w && w.car) || activeCar().id;
+      t.fuel = {car}; if (km) { t.fuel.km = km; arWait = null; if (!t.category) t.category = "Akaryakıt"; } }
+    else if (Number(x.km)) { t.fuel = {km:Number(x.km), car:x.car || activeCar().id}; if (!t.category) t.category = "Akaryakıt"; }
     putTx(t); out.push({op:"add", tx:t}); if (isFuel(t)) out.push({op:"note", label:fuelNote(t)}); if (pchk) out.push({op:"note", label:pchk});
     if (before) {
       const ch = [];
@@ -4626,7 +4648,7 @@ async function askCore(text, doc, re) {
   text = String(text || "").trim(); if (!text && !doc) return;
   const full = text, fuel = fuelInput(text, doc);
   if (fuel && !fuel.reply) text = fuel.rest;
-  const km = fuel && fuel.km;
+  const km = fuel && (fuel.km || fuel.car) ? fuel : null;
   if (!re && !doc && !S.accounts.length && !salSet() && !/gitmedim|mesai|izin|calis|gelmedim|maas|otel|zes|kwh|son odeme|fatura/.test(norm(text))) { S.chat.push({role:"user", text}, {role:"bot", text:"Önce en az bir hesap ekleyin; sonra harcamalarınızı buradan kaydedebilirim."}); chatSave(); renderChat(); return; }
   let bot;
   if (re) { bot = re.bot; bot.pending = true; bot.queued = false; bot.text = doc ? "Belgeyi okuyorum…" : "Düşünüyorum…"; }
