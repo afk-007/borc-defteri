@@ -1,10 +1,21 @@
-// Borç Defteri · çevrimdışı önbellek (sürüm 202612130928)
-const CACHE = "borc-defteri-202612130928";
-const FILES = ["./", "index.html"];
+// Borç Defteri · çevrimdışı önbellek (sürüm 202612151536)
+const CACHE = "borc-defteri-202612151536";
+const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("borc-defteri-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// Paylaş menüsünden gelen PDF / fotoğraf: geçici önbelleğe konur, uygulama açılınca alınıp silinir
+async function handleShare(req) {
+  try {
+    const fd = await req.formData(), files = fd.getAll("doc").filter(f => f && f.size), cache = await caches.open("borc-share");
+    for (const k of await cache.keys()) await cache.delete(k);
+    let n = 0;
+    for (const f of files.slice(0, 10)) await cache.put(new URL("shared/" + (n++), self.registration.scope).href, new Response(f, {headers:{"Content-Type":f.type || "application/pdf", "X-Name":encodeURIComponent(f.name || "belge"), "X-At":String(Date.now())}}));
+  } catch (e) {}
+  return Response.redirect(new URL("index.html?paylasim=1", self.registration.scope).href, 303);
+}
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
+  if (e.request.method === "POST" && u.pathname.endsWith("/share-target")) { e.respondWith(handleShare(e.request)); return; }
   if (e.request.method !== "GET" || u.hostname.endsWith("googleapis.com") && !u.hostname.startsWith("fonts")) return; // Gemini çağrıları önbelleğe girmez
   if (e.request.mode === "navigate") { // sayfa: önce internet (güncel sürüm), yoksa önbellek
     e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put("index.html", c)); return r; }).catch(() => caches.match("index.html")));
