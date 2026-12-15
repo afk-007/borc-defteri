@@ -3954,6 +3954,56 @@ function unknownCard(result, choices) {
   return {adds, reply:(sum ? money(sum) : "Bu harcama") + (adds[0].desc ? " · " + adds[0].desc : "") + " — " + c4 + " ile biten kart kayıtlı değil. Sanal kart mı, yoksa yeni bir kart mı?",
     choices:[{label:"Sanal kart: bir karta bağla", actions:[], next:cardChoices(adds, c4)}, {label:"Yeni bir kart", actions:[], newCard:{adds, c4}}]};
 }
+// "1 kasım - 15 aralık analiz et", "geçen ay gelir giderim", "son 30 gün" gibi tarih aralığı soruları: kayıtlardan hesaplanır
+const AY_ADI = ["ocak","subat","mart","nisan","mayis","haziran","temmuz","agustos","eylul","ekim","kasim","aralik"], AY_TR = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+function dstr(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function dTR(iso) { return +iso.slice(8, 10) + " " + AY_TR[+iso.slice(5, 7) - 1] + " " + iso.slice(0, 4); }
+function parseRange(text) {
+  const x = norm(text).replace(/[çğıöşü]/g, c => ({"ç":"c","ğ":"g","ı":"i","ö":"o","ş":"s","ü":"u"})[c]), now = new Date(), Y = now.getFullYear(), M = now.getMonth(), today = dstr(now);
+  const mon = "(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)\\w*", mi = n => AY_ADI.indexOf(n);
+  const mk = (y, m, d) => dstr(new Date(y, m, d)), eom = (y, m) => mk(y, m + 1, 0);
+  let r;
+  if ((r = [...x.matchAll(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/g)]).length >= 2) { const a = mk(+r[0][3], +r[0][2] - 1, +r[0][1]), b = mk(+r[1][3], +r[1][2] - 1, +r[1][1]); return a <= b ? [a, b] : [b, a]; }
+  if ((r = [...x.matchAll(new RegExp("(\\d{1,2})\\s*" + mon + "(?:\\s*(\\d{4}))?", "g"))]).length >= 2) {
+    const y2 = +(r[1][3] || Y); let b = mk(y2, mi(r[1][2]), +r[1][1]); const y1 = +(r[0][3] || (mk(y2, mi(r[0][2]), +r[0][1]) > b ? y2 - 1 : y2)); const a = mk(y1, mi(r[0][2]), +r[0][1]);
+    if (!r[1][3] && b > today && !r[0][3] && /gecen/.test(x) === false && false) b = today; return [a, b]; }
+  if ((r = x.match(new RegExp("(\\d{1,2})\\s*" + mon + "(?:\\s*(\\d{4}))?"))) && /(bugun|simdi|su ana|bu gune)\w*/.test(x)) return [mk(+(r[3] || Y), mi(r[2]), +r[1]), today];
+  if ((r = x.match(new RegExp(mon + "(?:\\s*(\\d{4}))?\\s*(?:-|ile|ila|ve|den|dan)\\s*" + mon + "(?:\\s*(\\d{4}))?")))) { const y2 = +(r[4] || r[2] || Y), y1 = +(r[2] || (mi(r[1]) > mi(r[3]) ? y2 - 1 : y2)); return [mk(y1, mi(r[1]), 1), eom(y2, mi(r[3]))]; }
+  if ((r = x.match(new RegExp(mon + "(?:\\s*(\\d{4}))?")))) { const y = +(r[2] || (mi(r[1]) > M && !/gecen/.test(x) ? Y - 1 : Y)); return [mk(y, mi(r[1]), 1), eom(y, mi(r[1]))]; }
+  if ((r = x.match(/son\s*(\d+)\s*(gun|hafta|ay|yil)/))) { const n = +r[1], d = new Date(now); if (r[2] === "gun") d.setDate(d.getDate() - n + 1); else if (r[2] === "hafta") d.setDate(d.getDate() - n * 7 + 1); else if (r[2] === "ay") { d.setMonth(d.getMonth() - n); d.setDate(d.getDate() + 1); } else { d.setFullYear(d.getFullYear() - n); d.setDate(d.getDate() + 1); } return [dstr(d), today]; }
+  if (/gecen\s*ay/.test(x)) return [mk(Y, M - 1, 1), eom(Y, M - 1)];
+  if (/bu\s*ay/.test(x)) return [mk(Y, M, 1), today];
+  if (/gecen\s*yil/.test(x)) return [mk(Y - 1, 0, 1), mk(Y - 1, 11, 31)];
+  if (/bu\s*yil/.test(x)) return [mk(Y, 0, 1), today];
+  if ((r = x.match(/\b(20[2-3]\d)\s*(yili|yil)/))) return [mk(+r[1], 0, 1), mk(+r[1], 11, 31)];
+  if (/gecen\s*hafta/.test(x)) { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); const e = new Date(d); e.setDate(e.getDate() + 6); return [dstr(d), dstr(e)]; }
+  if (/bu\s*hafta/.test(x)) { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [dstr(d), today]; }
+  return null;
+}
+function rangeReport(text) {
+  const x = norm(text);
+  if (!/(analiz|rapor|ozet|goster|incele|dok|listele|ne kadar|kac|durum|hesapla|karsilastir)/.test(x.replace(/[çğıöşü]/g, c => ({"ç":"c","ğ":"g","ı":"i","ö":"o","ş":"s","ü":"u"})[c]))) return null;
+  if (/\d\s*(tl|₺|lira)\b/.test(x)) return null;
+  if (!/(gelir|gider|harcama|harcad|masraf|analiz|ozet|rapor|durum|kazan)/.test(x.replace(/[çğıöşü]/g, c => ({"ç":"c","ğ":"g","ı":"i","ö":"o","ş":"s","ü":"u"})[c]))) return null;
+  const rg = parseRange(text); if (!rg) return null;
+  const [a, b] = rg, nDay = Math.round((new Date(b) - new Date(a)) / 864e5) + 1;
+  const tx = S.tx.filter(t => t.date >= a && t.date <= b && !t.transferId && !t.adj && !POINTS.has(t.kind) && !(t.pkind && LOAN_PK.has(t.pkind)));
+  const exp = tx.filter(t => EXP_KINDS.has(t.kind)), inc = tx.filter(t => INC_KINDS.has(t.kind)), sum = l => l.reduce((s, t) => s + t.amount, 0);
+  const hotelIn = (S.hotel.payments || []).filter(p => p.date >= a && p.date <= b && !p.txId).reduce((s, p) => s + (p.type === "refund" ? -p.amount : p.amount), 0);
+  const gelir = sum(inc) + hotelIn, gider = sum(exp);
+  if (!tx.length && !hotelIn) return dTR(a) + " – " + dTR(b) + " arasında kayıt yok.";
+  const grp = (l, f) => { const o = {}; for (const t of l) { const k = f(t); o[k] = (o[k] || 0) + t.amount; } return Object.entries(o).sort((p, q) => q[1] - p[1]); };
+  const L = [dTR(a) + " – " + dTR(b) + " (" + nDay + " gün)", "", "Gelir: " + money(gelir) + (inc.length ? " (" + inc.length + " kayıt)" : ""), "Gider: " + money(gider) + " (" + exp.length + " kayıt)", "Fark: " + (gelir - gider >= 0 ? "+" : "−") + money(Math.abs(gelir - gider)) + (gelir - gider >= 0 ? " artı" : " eksi"), "Günlük ortalama gider: " + money(gider / nDay)];
+  const cats = grp(exp, catOf); if (cats.length) { L.push("", "Kategoriye göre gider:"); for (const [c, v] of cats.slice(0, 8)) L.push("• " + c + ": " + money(v) + " (%" + Math.round(v / gider * 100) + ")"); if (cats.length > 8) L.push("• Diğer: " + money(cats.slice(8).reduce((s, x2) => s + x2[1], 0))); }
+  const ics = grp(inc, catOf); if (ics.length) { L.push("", "Gelir kaynakları:"); for (const [c, v] of ics.slice(0, 5)) L.push("• " + c + ": " + money(v)); }
+  const accs = grp(exp, t => accName(accById(t.accountId) || {}) || "Hesap"); if (accs.length > 1) { L.push("", "Hesap / karta göre gider:"); for (const [c, v] of accs.slice(0, 5)) L.push("• " + c + ": " + money(v)); }
+  if (nDay > 35) { const ms = {}; for (const t of exp) { const k = t.date.slice(0, 7); ms[k] = ms[k] || [0, 0]; ms[k][1] += t.amount; } for (const t of inc) { const k = t.date.slice(0, 7); ms[k] = ms[k] || [0, 0]; ms[k][0] += t.amount; }
+    L.push("", "Aylara göre (gelir / gider):"); for (const k of Object.keys(ms).sort()) L.push("• " + AY_TR[+k.slice(5) - 1] + " " + k.slice(0, 4) + ": " + money(ms[k][0]) + " / " + money(ms[k][1])); }
+  const days = grp(exp, t => t.date); if (days.length) L.push("", "En çok harcanan gün: " + dTR(days[0][0]) + " (" + money(days[0][1]) + ")");
+  const top = exp.slice().sort((p, q) => q.amount - p.amount).slice(0, 5); if (top.length) { L.push("", "En büyük 5 gider:"); for (const t of top) L.push("• " + dTR(t.date) + " · " + money(t.amount) + " · " + (t.desc || catOf(t)).slice(0, 40)); }
+  L.push("", "Kartlar arası aktarımlar, puan ve borç/alacak hareketleri hesaba katılmadı.");
+  return L.join("\n");
+}
 // "9219 kartımın sanal kartı 4643" gibi tanıtma cümlesi
 function virtLearn(text) {
   if (!/sanal/.test(norm(text))) return null;
@@ -4733,6 +4783,7 @@ async function askCore(text, doc, re) {
     if (bot.mk) akRun(mkLoad().text.split("\n").filter(Boolean)).then(hits => { const add = hits && hits.length ? "Aktüel (yaklaşan indirim, doğrulayın):\n" + hits.slice(0, 6).map(h => "• " + akLine(h)).join("\n") : hits ? "Aktüel: listenizde yok." : akErr; if (add) { bot.text += "\n\n" + add; chatSave(); renderChat(); } });
     return; }
   const vl = !doc && virtLearn(text); if (vl) { bot.pending = false; bot.via = "local"; bot.applied = vl.applied; bot.text = vl.reply; chatSave(); renderChat(); return; }
+  const rr = !doc && rangeReport(text); if (rr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = rr; chatSave(); renderChat(); return; }
   const pr = !doc && priceAnswer(text); if (pr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pr; chatSave(); renderChat(); return; }
   const pa = !doc && puanAnswer(text); if (pa) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pa; chatSave(); renderChat(); return; }
   let result = null, via = "claude";
