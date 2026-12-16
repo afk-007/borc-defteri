@@ -1413,7 +1413,7 @@ function renderHareket(C) {
   if (S.filterAcc !== "all") txs = txs.filter(t => t.accountId === S.filterAcc);
   const monthStart = iso(new Date(C.T.getFullYear(), C.T.getMonth(), 1));
   const spentMonth = S.tx.filter(t => (S.filterAcc === "all" || t.accountId === S.filterAcc) && t.date >= monthStart && !t.transferId && ["harcama", "nakit", "cekim", "gider"].includes(t.kind)).reduce((s, t) => s + t.amount, 0);
-  let h = `<div class="filter fld"><select id="f-acc" aria-label="Hesap filtresi">${opts.join("")}</select></div>
+  let h = `<div class="btns"><button class="btn pri" data-act="range-open">Tarih aralığı dökümü · Excel</button></div><div class="filter fld"><select id="f-acc" aria-label="Hesap filtresi">${opts.join("")}</select></div>
     <div class="tiles"><div class="tile"><span class="lbl">Bu ay harcama</span><span class="val num">${money0(spentMonth)}</span></div>
     <div class="tile"><span class="lbl">Kayıtlı hareket</span><span class="val num">${txs.length}</span></div></div>`;
   if (!txs.length) { el.innerHTML = h + `<p class="note">Bu filtrede hareket yok. Asistana “Akbank kartla 300 TL yemek” gibi yazarak ekleyebilirsiniz.</p>`; bindFilter(); return; }
@@ -2268,6 +2268,7 @@ function renderSheet(C) {
   else if (s.type === "bill-form") body = billFormHTML(s.hotel, s.dir, s.id ? (S.bills || []).find(x => x.id === s.id) : null);
   else if (s.type === "transfer") body = transferHTML(s.id);
   else if (s.type === "data") body = dataHTML();
+  else if (s.type === "range") body = reportHTML(s.a, s.b);
   else if (s.type === "sec") body = secSheetHTML();
   else if (s.type === "draws") body = drawsHTML();
   else if (s.type === "autopay") body = autopaySheetHTML(s.id);
@@ -2299,6 +2300,7 @@ function renderSheet(C) {
   if (s.type === "bill-form") bindBillForm();
   if (s.type === "transfer") bindTransfer();
   if (s.type === "data") { bindData(); bindGemSettings(); }
+  if (s.type === "range") bindReport();
   if (s.type === "sec") bindSecSheet();
   if (s.type === "draws") bindDraws();
   if (s.type === "unit-form") bindUnitForm();
@@ -2582,7 +2584,7 @@ function bindTransfer() {
 const snapshotAll = () => ({app:"borc-defteri", version:1, exported:new Date().toISOString(), rates:S.rates || null, accounts:S.accounts, tx:S.tx, recurring:S.recurring, salary:S.salary, hotel:S.hotel, bills:S.bills, ...pickExtras(S)});
 async function saveFile(filename, data) {
   const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
-  if (!dl) { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type:/\.json$/.test(filename) ? "application/json" : "text/csv"})); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch (e) { toast("Bu görünümde dosya indirilemiyor."); } return; }
+  if (!dl) { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type:/\.json$/.test(filename) ? "application/json" : /\.xlsx$/.test(filename) ? XLSX_TYPE : "text/csv"})); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch (e) { toast("Bu görünümde dosya indirilemiyor."); } return; }
   try { await dl.save({filename, data}); } catch (e) { if (!e || e.code !== "declined") toast("Dosya kaydedilemedi."); }
 }
 function exportJSON() { saveFile("borc-defteri-yedek-" + iso(today()) + ".json", JSON.stringify(snapshotAll(), null, 1)); }
@@ -2595,7 +2597,7 @@ function exportCSV() {
 function dataHTML() {
   return `<div class="sheet-h"><h2>Veri ve yedek</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div><div class="block"><div class="btns"><button class="btn" data-act="sec">Güvenlik · Yönetici (şifre, kurtarma kodu)</button></div></div>${gemSettingsHTML()}
     <div class="block"><div class="block-h"><h2>Dışa aktar</h2></div>
-      <div class="btns"><button class="btn" data-act="export-json">Tam yedek indir (.json)</button><button class="btn ghost" data-act="export-csv">Hareketler (.csv, Excel)</button></div>
+      <div class="btns"><button class="btn" data-act="export-json">Tam yedek indir (.json)</button><button class="btn ghost" data-act="export-csv">Hareketler (.csv, Excel)</button><button class="btn ghost" data-act="range-open">Tarih aralığı Excel (.xlsx)</button></div>
       <div class="btns"><button class="btn" data-act="copy-backup">Yedeği kopyala (dosyasız taşıma)</button></div>
       <p class="note">Telefondaki uygulamaya dosya indirmeden taşımak için: buradan kopyalayın, telefondaki uygulamada Veri ve yedek → “ya da yedek içeriğini yapıştırın” kutusuna yapıştırıp “Yapıştırılanı içe aktar”a dokunun.</p></div>
     <div class="block"><div class="block-h"><h2>İçe aktar</h2><span>Bu uygulamanın yedeği ya da Nexus Finans PRO</span></div>
@@ -2843,6 +2845,8 @@ document.addEventListener("click", e => {
       break;
     case "export-json": exportJSON(); break;
     case "export-csv": exportCSV(); break;
+    case "xlsx": exportXlsx(el.dataset.a, el.dataset.b); break;
+    case "range-open": openSheet({type:"range", a:el.dataset.a || iso(today()).slice(0, 8) + "01", b:el.dataset.b || iso(today())}); break;
     case "copy-backup": { // panoya kopyala; izin yoksa metni kutuya koyup seçili bırak
       const txt = JSON.stringify(snapshotAll());
       const manual = () => { const t = $("#d-paste"); if (!t) return toast("Kopyalanamadı."); t.value = txt; t.focus(); t.select(); toast("Panoya erişilemedi; kutudaki metin seçildi, Kopyala deyin."); };
@@ -3020,7 +3024,7 @@ function renderChat() {
       ${m.undone ? "" : `<button class="btn sm ghost" data-act="undo-msg" data-i="${i}" style="flex:0 0 auto;margin-left:auto">Geri al</button>`}</div></div>`;
     }
     const ch = m.choices && m.choices.length && m.picked == null ? `<div class="choices">${m.choices.map((c, k) => `<button class="btn sm ${k ? "" : "pri"}" data-act="choice" data-i="${i}" data-c="${k}">${esc(c.label)}</button>`).join("")}</div>` : "";
-    return `<div class="msg bot ${m.pending ? "pending" : ""}"><span style="white-space:pre-line">${esc(m.text)}</span>${m.mk ? `<div class="btns"><button class="btn sm" data-act="mk-open">Alışveriş sekmesinde aç</button></div>` : ""}${m.queued ? `<div class="btns"><span class="via">Sırada · internet bekleniyor</span><button class="btn sm ghost" data-act="q-retry" style="flex:0 0 auto;margin-left:auto">Şimdi dene</button></div>` : ""}${ch}${ap}</div>`;
+    return `<div class="msg bot ${m.pending ? "pending" : ""}"><span style="white-space:pre-line">${esc(m.text)}</span>${m.mk ? `<div class="btns"><button class="btn sm" data-act="mk-open">Alışveriş sekmesinde aç</button></div>` : ""}${m.range ? `<div class="btns"><button class="btn sm pri" data-act="xlsx" data-a="${esc(m.range[0])}" data-b="${esc(m.range[1])}">Excel indir</button><button class="btn sm ghost" data-act="range-open" data-a="${esc(m.range[0])}" data-b="${esc(m.range[1])}">Gün gün liste</button></div>` : ""}${m.queued ? `<div class="btns"><span class="via">Sırada · internet bekleniyor</span><button class="btn sm ghost" data-act="q-retry" style="flex:0 0 auto;margin-left:auto">Şimdi dene</button></div>` : ""}${ch}${ap}</div>`;
   }).join("");
   box.querySelectorAll("img[data-doc]").forEach(img => docThumb(img.dataset.doc).then(u => { if (u) img.src = u; else img.remove(); }));
   if (S.view === "asistan" && chatEdit < 0) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
@@ -4004,6 +4008,140 @@ function rangeReport(text) {
   L.push("", "Kartlar arası aktarımlar, puan ve borç/alacak hareketleri hesaba katılmadı.");
   return L.join("\n");
 }
+// ---------- tarih aralığı dökümü ve Excel (.xlsx) ----------
+const trDate = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
+const dayName = d => parseISO(d).toLocaleDateString("tr-TR", {weekday:"long"});
+// dökümün istediği aralık: "1-15 aralık", "1 ile 15 aralık arası", "4 aralık", "bugün", "... den beri"; kalanı parseRange
+function reportRange(text) {
+  const x = norm(text).replace(/['’]/g, "").replace(/tarih(ler)? aralig\w*/g, " ").replace(/aralig/g, "aralik");
+  const now = new Date(), Y = now.getFullYear(), td = dstr(now), mon = "(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)";
+  const mk = (y, m, d) => dstr(new Date(y, m, d));
+  const at = (d, m, y) => { const r = mk(+(y || Y), AY_ADI.indexOf(m), +d); return !y && r > td ? mk(Y - 1, AY_ADI.indexOf(m), +d) : r; };
+  let r = x.match(new RegExp("(?:^|[^0-9.])(\\d{1,2})\\s*(?:-|–|ile|ila|den|dan|ve)\\s*(\\d{1,2})\\s*" + mon + "\\w*(?:\\s*(20\\d\\d))?"));
+  if (r) { const b = at(r[2], r[3], r[4]), a = mk(+b.slice(0, 4), +b.slice(5, 7) - 1, +r[1]); return a <= b ? [a, b] : [b, a]; }
+  const open = /(beri|itibaren|bugune|su ana)/.test(x);
+  const full = [...x.matchAll(/(\d{1,2})[.\/](\d{1,2})(?:[.\/](20\d\d))?/g)].filter(m => +m[2] >= 1 && +m[2] <= 12);
+  if (full.length) { const ds = full.slice(0, 2).map(m => mk(+(m[3] || Y), +m[2] - 1, +m[1])).sort(); return [ds[0], ds[1] || (open ? td : ds[0])]; }
+  const named = [...x.matchAll(new RegExp("(\\d{1,2})\\s*" + mon, "g"))];
+  if (named.length === 1) { const m = x.match(new RegExp("(\\d{1,2})\\s*" + mon + "\\w*(?:\\s*(20\\d\\d))?")); const a = at(m[1], m[2], m[3]); return [a, open ? td : a]; }
+  if (!named.length) {
+    if (/\bbugun\b/.test(x)) return [td, td];
+    if (/\bdun\b/.test(x)) { const d = new Date(now); d.setDate(d.getDate() - 1); return [dstr(d), dstr(d)]; }
+  }
+  return parseRange(x);
+}
+function reportData(a, b) {
+  const inR = d => d >= a && d <= b, rows = [];
+  const add = o => rows.push({date:"", type:"", acc:"", desc:"", cat:"", who:"", items:"", inc:0, exp:0, move:0, ...o});
+  for (const t of S.tx) {
+    if (!inR(t.date)) continue;
+    const acc = accById(t.accountId), person = t.personId && personById(t.personId), unit = t.unitId && unitById(t.unitId);
+    const o = {date:t.date, at:t.created || 0, acc:acc ? accName(acc) : "", desc:t.desc || KIND[t.kind] || t.kind, cat:t.category || "",
+      who:[person && person.name, t.party, unit && unit.name].filter(Boolean).join(" · "), type:KIND[t.kind] || t.kind,
+      items:(t.items || []).map(i => i.name + (i.qty && i.qty !== 1 ? " x" + i.qty : "") + (i.amount != null ? " (" + money(i.amount) + ")" : "")).join(", ")};
+    if (POINTS.has(t.kind)) { o.desc += " (" + nfP.format(t.amount) + " puan)"; add(o); continue; }
+    if (person && t.pkind) o.type = PKIND[t.pkind] || o.type;
+    if (t.adj) { o.type = "Düzeltme"; o.move = t.amount; }
+    else if (t.transferId) { o.type = "Aktarım"; o.move = t.amount; }
+    else if (t.pkind && LOAN_PK.has(t.pkind)) o.move = t.amount; // borç/alacak gelir-gider sayılmaz
+    else if (person && t.pkind) o[P_OUT.has(t.pkind) ? "exp" : "inc"] = t.amount;
+    else if (INC_KINDS.has(t.kind) || t.kind === "iade" || (t.kind === "odeme" && t.category === "Gelir")) o.inc = t.amount;
+    else if (EXP_KINDS.has(t.kind)) o.exp = t.amount;
+    else o.move = t.amount;
+    add(o);
+  }
+  for (const p of S.people || []) for (const e of p.log || []) if (inR(e.date))
+    add({date:e.date, type:PKIND[e.pkind] || "Kişi", acc:"Elden / hesap dışı", desc:e.desc || "", who:p.name, [LOAN_PK.has(e.pkind) ? "move" : P_OUT.has(e.pkind) ? "exp" : "inc"]:e.amount});
+  for (const p of S.hotel.payments || []) if (inR(p.date) && !p.txId)
+    add({date:p.date, type:p.type === "refund" ? "Otele iade" : "Otel tahsilatı", acc:"Nakit / hesap dışı", desc:p.desc || S.hotel.name, [p.type === "refund" ? "exp" : "inc"]:p.amount});
+  for (const r of S.recurring) for (const o of recOcc(r, parseISO(a), parseISO(b))) if (r.done && r.done[o.period] === "nakit")
+    add({date:iso(o.date), type:r.kind === "gelir" ? "Gelir" : "Gider", acc:"Nakit / hesap dışı", desc:r.name, cat:r.category || "", [r.kind === "gelir" ? "inc" : "exp"]:occAmount(r, o.period)});
+  for (const x of S.bills || []) if (x.paid === "nakit" && !x.personId && inR(x.due))
+    add({date:x.due, type:x.dir === "alacak" ? "Tahsilat" : "Fatura / borç", acc:"Nakit (vade tarihiyle)", desc:x.name, cat:x.category || "", [x.dir === "alacak" ? "inc" : "exp"]:+x.amount});
+  rows.sort((p, q) => p.date.localeCompare(q.date) || (p.at || 0) - (q.at || 0));
+  const sum = (l, k) => r2(l.reduce((n, r) => n + r[k], 0));
+  const days = [];
+  for (const r of rows) { let d = days[days.length - 1]; if (!d || d.date !== r.date) days.push(d = {date:r.date, rows:[]}); d.rows.push(r); }
+  for (const d of days) { d.inc = sum(d.rows, "inc"); d.exp = sum(d.rows, "exp"); d.move = sum(d.rows, "move"); }
+  return {a, b, rows, days, inc:sum(rows, "inc"), exp:sum(rows, "exp"), move:sum(rows, "move")};
+}
+// bağımlılıksız .xlsx: sıkıştırmasız zip + en sade SpreadsheetML. Hücre: metin, sayı ya da boş. Stil: 1 başlık, 2 para, 3 kalın, 4 kalın para
+function xlsxBlob(sheets) {
+  const x = v => String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+  const col = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const sheetXml = sh => head + '<worksheet ' + main + '><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+    sh.widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join("") + '</cols><sheetData>' +
+    sh.rows.map((row, r) => { const bold = r === 0 || row.bold; return '<row r="' + (r + 1) + '">' + row.map((v, i) => {
+      const ref = ' r="' + col(i) + (r + 1) + '"';
+      if (v === "" || v == null) return "";
+      if (typeof v === "number") return '<c' + ref + ' s="' + (bold ? 4 : 2) + '"><v>' + v + '</v></c>';
+      return '<c' + ref + ' s="' + (r === 0 ? 1 : bold ? 3 : 0) + '" t="inlineStr"><is><t xml:space="preserve">' + x(v) + '</t></is></c>'; }).join("") + '</row>'; }).join("") + '</sheetData></worksheet>';
+  const files = [
+    ["[Content_Types].xml", head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + ct + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + ct + 'styles+xml"/>' + sheets.map((s2, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + ct + 'worksheet+xml"/>').join("") + '</Types>'],
+    ["_rels/.rels", head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml", head + '<workbook ' + main + ' xmlns:r="' + rel + '"><sheets>' + sheets.map((s2, i) => '<sheet name="' + x(s2.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join("") + '</sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels", head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s2, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + rel + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join("") + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + rel + '/styles" Target="styles.xml"/></Relationships>'],
+    ["xl/styles.xml", head + '<styleSheet ' + main + '><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD3ECE4"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf fontId="1" applyFont="1"/><xf numFmtId="4" fontId="1" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>']
+  ].concat(sheets.map((sh, i) => ["xl/worksheets/sheet" + (i + 1) + ".xml", sheetXml(sh)]));
+  const table = Array.from({length:256}, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = b => { let c = 0xffffffff; for (const v of b) c = table[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const le = list => { const out = []; for (const [v, n] of list) for (let i = 0; i < n; i++) out.push((v >>> (8 * i)) & 255); return new Uint8Array(out); };
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text), c = crc(d);
+    const common = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x21, 2], [c, 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    parts.push(le([[0x04034b50, 4], ...common]), n, d);
+    central.push(le([[0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [off, 4]]), n);
+    off += 30 + n.length + d.length;
+  }
+  const size = central.reduce((n, p) => n + p.length, 0);
+  return new Blob([...parts, ...central, le([[0x06054b50, 4], [0, 4], [files.length, 2], [files.length, 2], [size, 4], [off, 4], [0, 2]])], {type:XLSX_TYPE});
+}
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+function reportSheets(R) {
+  const days = [["Tarih", "Gün", "İşlem", "Hangi hesaptan / hesaba", "Nereye / ne için", "Kategori", "Kişi / yer", "Gelir", "Gider", "Aktarım / ödeme", "Fiş kalemleri"]];
+  for (const d of R.days) {
+    for (const r of d.rows) days.push([trDate(r.date), dayName(r.date), r.type, r.acc, r.desc, r.cat, r.who, r.inc || "", r.exp || "", r.move || "", r.items]);
+    const t = [trDate(d.date), "", "GÜN TOPLAMI", "", "", "", "", d.inc, d.exp, d.move, ""]; t.bold = true; days.push(t, []);
+  }
+  const g = ["", "", "GENEL TOPLAM", "", "", "", "", R.inc, R.exp, R.move, ""]; g.bold = true; days.push(g);
+  const sum = [["Özet", "Tutar"], ["Dönem: " + trDate(R.a) + " - " + trDate(R.b)], ["Toplam gelir", R.inc], ["Toplam gider", R.exp], ["Fark (gelir - gider)", r2(R.inc - R.exp)]];
+  const group = (title, key, val) => { const o = {}; for (const r of R.rows) if (r[val]) o[r[key] || "Belirtilmemiş"] = r2((o[r[key] || "Belirtilmemiş"] || 0) + r[val]);
+    const list = Object.entries(o).sort((p, q) => q[1] - p[1]); if (!list.length) return; const h = [title, ""]; h.bold = true; sum.push([], h, ...list); };
+  group("Kategoriye göre gider", "cat", "exp"); group("Nereye / ne için (gider)", "desc", "exp"); group("Hesaba göre gider", "acc", "exp"); group("Gelir kaynakları", "desc", "inc");
+  return [{name:"Gün gün", widths:[12, 11, 20, 28, 40, 18, 18, 14, 14, 16, 50], rows:days}, {name:"Özet", widths:[46, 16], rows:sum}];
+}
+function exportXlsx(a, b) {
+  const R = reportData(a, b);
+  if (!R.rows.length) return toast("Bu tarihler arasında kayıt yok.");
+  saveFile("borc-defteri-" + a + "_" + b + ".xlsx", xlsxBlob(reportSheets(R)));
+}
+function reportHTML(a, b) {
+  const R = reportData(a, b);
+  return `<div class="sheet-h"><h2>Gün gün döküm</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>
+    <div class="grid2">${fld("rp-a", "Başlangıç", a, 'type="date"')}${fld("rp-b", "Bitiş", b, 'type="date"')}</div>
+    <div class="btns"><button class="btn pri" data-act="xlsx" data-a="${a}" data-b="${b}">Excel indir (.xlsx)</button></div>
+    ${kv([["Gelir", money(R.inc)], ["Gider", money(R.exp)], ["Fark", (R.inc >= R.exp ? "+" : "−") + money(Math.abs(R.inc - R.exp))]])}
+    ${R.days.length ? R.days.map(d => `<div class="day-h">${esc(trDate(d.date) + " " + dayName(d.date))} · gelir ${money(d.inc)} · gider ${money(d.exp)}</div>
+      <div class="list">${d.rows.map(r => `<div class="row"><div class="main"><span class="t" style="white-space:normal">${esc(r.desc || r.type)}</span><span class="s">${esc([r.type, r.acc, r.cat, r.who].filter(Boolean).join(" · "))}</span>${r.items ? `<span class="s">${esc(r.items)}</span>` : ""}</div>
+      <div class="amt num"><span class="${r.inc ? "neg" : ""}">${r.inc ? "+" + money(r.inc) : r.exp ? "−" + money(r.exp) : r.move ? "⇄ " + money(r.move) : ""}</span></div></div>`).join("")}</div>`).join("") : `<p class="note">Bu tarihler arasında kayıt yok.</p>`}`;
+}
+function bindReport() {
+  const go = () => { const a = $("#rp-a").value, b = $("#rp-b").value; if (!a || !b) return; S.sheet = {type:"range", a:a <= b ? a : b, b:a <= b ? b : a}; renderSheet(computeAll()); };
+  $("#rp-a").onchange = go; $("#rp-b").onchange = go;
+}
+// "liste çıkar", "döküm ver", "excel formatında istiyorum": tarih söylenmediyse son konuşulan aralık
+function listRequest(text) {
+  const x = norm(text);
+  if (!/excel|eksel|xlsx|dokum|listele|\blistesi?\b|liste (cikar|hazirla|ver|istiyorum|yap|goster)/.test(x) || /alisveris|market fiyat|\d\s*(tl|₺|lira)\b|fatura yukle|ekstre/.test(x)) return null;
+  const last = [...S.chat].reverse().find(m => m.range);
+  const said = reportRange(text), rg = said || (last && last.range) || [dstr(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), dstr(new Date())];
+  const R = reportData(rg[0], rg[1]), excel = /excel|eksel|xlsx/.test(x);
+  return {range:rg, text:trDate(rg[0]) + " – " + trDate(rg[1]) + (said || last ? "" : " (tarih söylemediniz, bu ayı aldım)") + "\n" +
+    (R.rows.length ? R.days.length + " gün, " + R.rows.length + " kayıt. Gelir " + money(R.inc) + ", gider " + money(R.exp) + ".\n" + (excel ? "Excel hazır, aşağıdaki düğmeyle indirin." : "Gün gün listeyi açabilir ya da Excel olarak indirebilirsiniz.") : "Bu tarihler arasında kayıt yok.")};
+}
 // "9219 kartımın sanal kartı 4643" gibi tanıtma cümlesi
 function virtLearn(text) {
   if (!/sanal/.test(norm(text))) return null;
@@ -4783,7 +4921,8 @@ async function askCore(text, doc, re) {
     if (bot.mk) akRun(mkLoad().text.split("\n").filter(Boolean)).then(hits => { const add = hits && hits.length ? "Aktüel (yaklaşan indirim, doğrulayın):\n" + hits.slice(0, 6).map(h => "• " + akLine(h)).join("\n") : hits ? "Aktüel: listenizde yok." : akErr; if (add) { bot.text += "\n\n" + add; chatSave(); renderChat(); } });
     return; }
   const vl = !doc && virtLearn(text); if (vl) { bot.pending = false; bot.via = "local"; bot.applied = vl.applied; bot.text = vl.reply; chatSave(); renderChat(); return; }
-  const rr = !doc && rangeReport(text); if (rr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = rr; chatSave(); renderChat(); return; }
+  const lq = !doc && listRequest(text); if (lq) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = lq.text; bot.range = lq.range; chatSave(); renderChat(); return; }
+  const rr = !doc && rangeReport(text); if (rr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = rr; bot.range = parseRange(text); chatSave(); renderChat(); return; }
   const pr = !doc && priceAnswer(text); if (pr) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pr; chatSave(); renderChat(); return; }
   const pa = !doc && puanAnswer(text); if (pa) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = pa; chatSave(); renderChat(); return; }
   let result = null, via = "claude";
