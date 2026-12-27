@@ -29,6 +29,19 @@
    "purpose": "maskable"
   }
  ],
+ "shortcuts": [
+  {
+   "name": "Sesli konuş",
+   "short_name": "Konuş",
+   "url": "./?dinle=1",
+   "icons": [
+    {
+     "src": "vip-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  }
+ ],
  "share_target": {
   "action": "./share-target",
   "method": "POST",
