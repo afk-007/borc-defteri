@@ -3416,6 +3416,7 @@ async function restoreRest(o) { // sohbet, alışveriş listesi, belgeler ve (ş
   return n;
 }
 async function saveFile(filename, data) {
+  if (NAT) { if (!(await natSave(filename, new Blob([data], {type:/\.json$/.test(filename) ? "application/json" : /\.xlsx$/.test(filename) ? XLSX_TYPE : "text/csv"})))) toast("Dosya kaydedilemedi."); return; }
   const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
   if (!dl) { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type:/\.json$/.test(filename) ? "application/json" : /\.xlsx$/.test(filename) ? XLSX_TYPE : "text/csv"})); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch (e) { toast("Bu görünümde dosya indirilemiyor."); } return; }
   try { await dl.save({filename, data}); } catch (e) { if (!e || e.code !== "declined") toast("Dosya kaydedilemedi."); }
@@ -5920,7 +5921,7 @@ Bankalar: ${banks.join(", ")}. Bulamadığın bankayı yazma. Oranlar KKDF/BSMV 
 }
 // bildirimler: uygulama açıldığında bugün ve yarın vadesi gelenler (günde bir kez)
 async function notifyDue() {
-  if (window.claude || !("Notification" in window) || Notification.permission !== "granted") return;
+  if (window.claude || !NAT && (!("Notification" in window) || Notification.permission !== "granted")) return;
   const k = "borc-defteri-notified", d = iso(today());
   try { if (localStorage.getItem(k) === d) return; } catch (e) {}
   const C = computeAll(), T = C.T, soon = C.upcoming.filter(u => u.status !== "odendi" && !u.gelir && dayDiff(T, u.date) <= 1);
@@ -5928,6 +5929,7 @@ async function notifyDue() {
   const nt = ntDue(T);
   if (!soon.length && !tk.length && !nt.length) return;
   const body = nt.slice(0, 4).map(n => "Yapılacak: " + ntLine(n)).concat(tk.slice(0, 4).map(x => "Takip: " + x.t.name + (x.i.over ? " (" + -x.i.left + " gün geçti)" : x.i.left ? " (" + x.i.left + " gün kaldı)" : " (bugün)")).concat(soon.slice(0, 6).map(u => (dayDiff(T, u.date) < 0 ? "Gecikti: " : dayDiff(T, u.date) === 0 ? "Bugün: " : "Yarın: ") + upTitle(u) + " " + money0(u.amount)))).join("\n");
+  if (NAT) { NAT.notify("VIP Asistan · " + (soon.length + tk.length + nt.length) + " hatırlatma", body); try { localStorage.setItem(k, d); } catch (e) {} return; }
   try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) reg.showNotification("VIP Asistan · " + (soon.length + tk.length + nt.length) + " hatırlatma", {body, tag:"due-" + d}); else new Notification("VIP Asistan", {body}); localStorage.setItem(k, d); } catch (e) {}
 }
 function gemSettingsHTML() {
@@ -5955,7 +5957,7 @@ function bindGemSettings() {
   $("#g-test").onclick = async () => { const c = read(), bad = badKey(c.key); if (bad) return out(bad); gemSave(c); out("Deneniyor…");
     try { const r = await gemini('Sadece {"ok":true} döndür.'); out(r && r.ok ? "Gemini çalışıyor · model: " + (gemCfg().model || "") + (gemCfg().note ? " · " + gemCfg().note : "") : "Yanıt geldi ama beklenen biçimde değil."); if (r) { $("#g-model").value = gemCfg().model || ""; S.aiNote = ""; } } catch (e) { out(gemError(e)); } };
   $("#g-rates").onclick = async () => { out("Oranlar aranıyor…"); try { out(await updateRatesGemini(true) ? "Oranlar güncellendi." : "Oran bulunamadı ya da anahtar yok."); } catch (e) { out(gemError(e)); } };
-  $("#g-notif").onclick = async () => { if (!("Notification" in window)) return out("Bu tarayıcı bildirim desteklemiyor."); const p = await Notification.requestPermission(); out(p === "granted" ? "Bildirim izni verildi. Uygulamayı her açışınızda o günün ödemeleri bildirilir." : "Bildirim izni verilmedi."); if (p === "granted") { try { localStorage.removeItem("borc-defteri-notified"); } catch (e) {} notifyDue(); } };
+  $("#g-notif").onclick = async () => { if (NAT) return out("Bildirimler telefonun uygulama ayarlarından yönetilir."); if (!("Notification" in window)) return out("Bu tarayıcı bildirim desteklemiyor."); const p = await Notification.requestPermission(); out(p === "granted" ? "Bildirim izni verildi. Uygulamayı her açışınızda o günün ödemeleri bildirilir." : "Bildirim izni verilmedi."); if (p === "granted") { try { localStorage.removeItem("borc-defteri-notified"); } catch (e) {} notifyDue(); } };
 }
 
 // ---------- fiş / dekont fotoğrafları: telefonda IndexedDB'de saklanır (localStorage'a sığmaz) ----------
@@ -6048,6 +6050,23 @@ function micToggle() {
 
 // ---------- sesli sohbet: dinler, işler, yaptığını sesle anlatır, yeniden dinler ----------
 // Konuşma tanıma telefonun kendi hizmetidir (Chrome'da Google); uygulama kapalıyken ya da ekran kilitliyken çalışamaz.
+// Android uygulaması içinde (VipNative): konuşma tanıma, seslendirme, dosya ve bildirim telefondan gelir
+const NAT = window.VipNative || null;
+if (NAT) {
+  let cur = null;
+  window.__vipSR = (ty, t) => { const r = cur; if (!r) return;
+    if (ty === "end") { cur = null; if (r.onend) r.onend(); } else if (ty === "error") { if (r.onerror) r.onerror({error:t}); }
+    else if (r.onresult) { const x = [{transcript:t}]; x.isFinal = ty === "final"; r.onresult({results:[x]}); } };
+  window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { cur = this; NAT.listen(); } stop() { if (cur === this) NAT.stop(false); } abort() { if (cur === this) { cur = null; NAT.stop(true); } } };
+  let say = null, no = 0; window.__vipTTS = id => { if (say && say.id === id) { const u = say.u; say = null; if (u.onend) u.onend(); } };
+  window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  Object.defineProperty(window, "speechSynthesis", {configurable:true, value:{getVoices:() => [], get speaking() { return !!say; }, speak(u) { say = {id:"s" + (++no), u}; NAT.speak(say.id, u.text); }, cancel() { say = null; NAT.hush(); }}});
+  window.__vipWake = () => { if (SEC.locked || document.getElementById("lock")) return "sifre"; closeSheet(); if (VS.on) vClose(true); vOpen(); return "ok"; };
+  window.__vipStop = () => { if (VS.on) vClose(); };
+  window.__vipShare = () => { const got = []; for (let i = 0; i < 20; i++) { const s = NAT.nextShared(); if (!s) break; const o = JSON.parse(s); if (o.b64) got.push(new File([unb64(o.b64)], o.name, {type:o.type})); } if (got.length) addAtt(got); };
+  document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('a[href^="blob:"]'); if (!a) return; e.preventDefault(); e.stopPropagation(); fetch(a.href).then(r => r.blob()).then(b => natSave(a.download || "belge.pdf", b, true)); }, true);
+}
+async function natSave(name, blob, open) { return NAT.save(name, (blob.type || "application/octet-stream").split(";")[0], b64(await blob.arrayBuffer()), !!open); }
 const LS_VOICE = "borc-defteri-ses", SR_ = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 function vset() { let o = {}; try { o = JSON.parse(localStorage.getItem(LS_VOICE) || "{}") || {}; } catch (e) {} return {phrase:"Yaz kızım", speak:true, wake:false, auto:false, ...o}; }
 // çağrı sözü cümlede nerede bitiyor: "yaz kızım" bitişik ya da ayrı yazılsa da bulunur; yoksa -1
@@ -6065,11 +6084,11 @@ function vUI(state, text, who) {
 function vOpen(first) {
   if (!SR_()) return toast("Bu tarayıcı sesle konuşmayı desteklemiyor. Chrome ile deneyin.");
   if (VS.on) return; wakeStop(); if (rec) { try { rec.abort(); } catch (e) {} }
-  VS.on = true; VS.quiet = 0; VS.pend = ""; VS.turn = 0; $("#voice").innerHTML = "";
+  VS.on = true; VS.quiet = 0; VS.pend = ""; VS.turn = 0; VS.lock = !!NAT && NAT.locked(); if (NAT) NAT.talk(true); $("#voice").innerHTML = "";
   backSync();
   if (first) { vUI("dusun", first, "ben"); vHandle(first); } else vSay("Buyurun, yazıyorum.", vListen);
 }
-function vClose() { VS.on = false; try { if (VS.r) VS.r.abort(); } catch (e) {} VS.r = null; try { speechSynthesis.cancel(); } catch (e) {} const b = $("#voice"); b.hidden = true; b.innerHTML = ""; renderChat(); wakeStart(); backSync(); }
+function vClose(keep) { VS.on = false; if (NAT && !keep) NAT.talk(false); try { if (VS.r) VS.r.abort(); } catch (e) {} VS.r = null; try { speechSynthesis.cancel(); } catch (e) {} const b = $("#voice"); b.hidden = true; b.innerHTML = ""; renderChat(); wakeStart(); backSync(); }
 function vTap() { if (VS.state === "konus") { VS.sayId = 0; try { speechSynthesis.cancel(); } catch (e) {} vListen(); } else if (VS.state === "dinle") { try { VS.r.stop(); } catch (e) {} } else if (VS.state === "bekle") { VS.quiet = 0; vListen(); } }
 function vListen() {
   if (!VS.on) return; const SR = SR_(), r = VS.r = new SR(); let fin = "", err = "";
@@ -6103,6 +6122,8 @@ async function vHandle(raw) {
     return vSay((done.length ? "Not aldım: " : "Bu not zaten var: ") + p + ". Başka?", vListen);
   }
   if (VS.pend && w.length > 2) { const a2 = matchAccount(n); if (vQuery(n) || (a2 && parseAmount(n, a2) > 0)) { VS.pend = ""; VS.turn = 0; } } // kendi başına tam bir cümle: yarım kalan söz bırakılır
+  if (VS.lock && NAT) VS.lock = NAT.locked();
+  if (VS.lock && (vQuery(n) || /\b(sil|silsene|temizle|sifirla)\b/.test(n) || /ne kadar|\bkac\b|nedir|goster|listele|\boku\b|ozetle|rapor/.test(n))) return vSay("Telefon kilitliyken kayıtları okumam ve silmem. Kilidi açıp sorun. Başka?", vListen);
   const q = VS.pend ? "" : vQuery(n); if (q) return vSay(q + " Başka?", vListen);
   const k = vChoice(n); let said = t;
   if (k >= 0) { said = S.chat[S.chat.length - 1].choices[k].label; pickChoice(S.chat.length - 1, k); VS.pend = ""; }
@@ -6114,13 +6135,13 @@ async function vHandle(raw) {
     if (++VS.turn > 2) { VS.pend = ""; VS.turn = 0; return vSay("Bunu çözemedim, hiçbir şey yazmadım. Kısa bir cümleyle baştan söyleyin.", vListen); }
     VS.pend = said; return vSay("“" + said + "” dediniz ama tam anlayamadım. " + vAsk(said) + " Not olarak yazmamı isterseniz “not al” deyin, vazgeçtiyseniz “vazgeç”.", vListen);
   }
-  VS.pend = ""; VS.turn = 0; vSay(vAnswer(), vListen);
+  VS.pend = ""; VS.turn = 0; vSay(VS.lock ? "Bunun yanıtını kilit açılınca asistanda görebilirsiniz. Başka?" : vAnswer(), vListen);
 }
 // limit, borç, ekstre ve son ödeme soruları telefonda yanıtlanır; dışarı gitmez
 function vQuery(n) {
   if (!/ne kadar|\bkac\b|nedir|ne zaman/.test(n) || !/limit|borc|ekstre|asgari|son odeme/.test(n)) return "";
   const C = computeAll(), kl = S.accounts.filter(x => x.type === "kart" && bankAliases(x.bank).some(al => aliasHit(n, al))); let a = matchAccount(n);
-  if (/ekstre|asgari|son odeme/.test(n) && (!a || a.type !== "kart") && kl.length) { if (kl.length > 1) return kl.slice(0, 3).map(x => x.bank + " " + (x.name || "sonu " + x.last4) + ": ekstre borcu " + money0(C.by[x.id].stmt) + ", asgari " + money0(C.by[x.id].min) + ", son ödeme " + fmtD(C.by[x.id].due)).join(". ") + "."; a = kl[0]; }
+  if (/limit|ekstre|asgari|son odeme/.test(n) && (/limit/.test(n) ? !a : !a || a.type !== "kart") && kl.length) { if (kl.length > 1 && /limit/.test(n)) return kl.slice(0, 4).map(x => x.bank + " " + (x.name || "sonu " + x.last4) + ": kullanılabilir limit " + money0(C.by[x.id].avail)).join(". ") + "."; if (kl.length > 1) return kl.slice(0, 3).map(x => x.bank + " " + (x.name || "sonu " + x.last4) + ": ekstre borcu " + money0(C.by[x.id].stmt) + ", asgari " + money0(C.by[x.id].min) + ", son ödeme " + fmtD(C.by[x.id].due)).join(". ") + "."; a = kl[0]; }
   if (!a) return /limit/.test(n) ? "Toplam kullanılabilir limitiniz " + money0(C.avail) + "." : /borc/.test(n) ? "Toplam borcunuz " + money0(C.debt) + "." : "";
   const c = C.by[a.id], ad = a.bank + " " + (a.name || TYPE_LABEL[a.type]); if (a.type === "nakit") return "";
   if (/limit/.test(n) && a.type !== "kredi") return ad + " için kullanılabilir limit " + money(c.avail) + ".";
@@ -6137,21 +6158,25 @@ function vAnswer() {
 }
 function vDone(l) {
   const C = computeAll(), adds = l.filter(x => x.op === "add"), out = adds.slice(0, 3).map(x => { const t = x.tx, a = accById(t.accountId), c = C.by[t.accountId];
-    return `${a ? a.bank + " " + (a.name || TYPE_LABEL[a.type]) : ""} hesabına ${money(t.amount)} ${KIND[t.kind].toLocaleLowerCase("tr")} yazdım${(+t.installments || 1) > 1 ? ", " + t.installments + " taksit" : ""}${a && a.type === "kart" && c ? `. Kullanılabilir limit ${money0(c.avail)}` : ""}`; });
+    return `${a ? a.bank + " " + (a.name || TYPE_LABEL[a.type]) : ""} hesabına ${money(t.amount)} ${KIND[t.kind].toLocaleLowerCase("tr")} yazdım${(+t.installments || 1) > 1 ? ", " + t.installments + " taksit" : ""}${a && a.type === "kart" && c && !VS.lock ? `. Kullanılabilir limit ${money0(c.avail)}` : ""}`; });
   if (adds.length > 3) out.push("toplam " + adds.length + " kayıt ekledim");
   if (l.length > adds.length) { const d = [...document.querySelectorAll("#chat .msg.bot")].pop(), t = d ? [...d.querySelectorAll(".applied>div:not(.btns)")].map(x => [...x.children].map(y => y.textContent).join(": ")) : []; l.forEach((x, i) => { if (x.op !== "add" && t[i] && out.length < 5) out.push(t[i]); }); }
   return out.join(". ") + ".";
 }
 const vText = s => String(s).replace(/−|–\s*(?=₺|\d)/g, "eksi ").replace(/₺\s*(\d+(?:\.\d{3})*)(?:,(\d{2}))?|(\d+(?:\.\d{3})*)(?:,(\d{2}))?\s*(?:₺|TL\b)/g, (m, a, b, c, d) => { const k = +(b || d || 0); return (a || c).replace(/\./g, "") + " lira" + (k ? " " + k + " kuruş" : ""); }).replace(/-(?=\d+ lira)/g, "eksi ").replace(/••\s*(\d{4})/g, "sonu $1").replace(/\n+/g, ". ").replace(/[“”"*]/g, "").replace(/\s*[•·→]\s*/g, ", ").replace(/\p{Extended_Pictographic}/gu, "").replace(/(?:\s*[.,]\s*){2,}/g, ". ").slice(0, 700);
+// kadın sesi: adından anlaşılıyorsa o seçilir, anlaşılmıyorsa ayarlardaki listeden dinlenip seçilir
+const vWoman = l => l.find(v => /female|kad[ıi]n|filiz|yelda|emel|seda|smtf|[_-]f\d/i.test(v.name)) || l.find(v => !/tolga|ahmet|\bmale\b|erkek|smtm|[_-]m\d/i.test(v.name));
+function vVoices() { try { return NAT ? JSON.parse(NAT.voices()).map(n => ({name:n})) : speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang)); } catch (e) { return []; } }
 function vSay(text, next) {
   vUI("konus", text); const id = VS.sayId = Date.now() + Math.random(), done = () => { if (VS.sayId !== id) return; VS.sayId = 0; if (VS.on && next) next(); };
   if (!vset().speak || !window.speechSynthesis) return setTimeout(done, Math.min(4000, 900 + text.length * 25));
-  try { speechSynthesis.cancel(); const s = vText(text), u = new SpeechSynthesisUtterance(s), vs = speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang)); u.lang = "tr-TR"; const v = vs.find(v => v.localService) || vs[0]; if (v) u.voice = v; u.onend = u.onerror = done; VS.u = u; speechSynthesis.speak(u);
+  try { speechSynthesis.cancel(); const s = vText(text), u = new SpeechSynthesisUtterance(s), vs = speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang)); u.lang = "tr-TR"; const v = vs.find(v => v.name === vset().voice) || vWoman(vs) || vs.find(v => v.localService) || vs[0]; if (v) u.voice = v; u.onend = u.onerror = done; VS.u = u; speechSynthesis.speak(u);
     setTimeout(() => { if (VS.sayId === id && !speechSynthesis.speaking) done(); }, 2500); setTimeout(done, 4000 + s.length * 110); } catch (e) { done(); }
 }
 // --- çağrı sözüyle seslenme: yalnız uygulama ekrandayken
 function wakeStop() { clearTimeout(VS.wakeT); const r = VS.wake; VS.wake = null; if (r) try { r.abort(); } catch (e) {} }
 function wakeStart() {
+  if (NAT) return; // Android uygulamasında çağrı sözünü telefon dinler
   clearTimeout(VS.wakeT); if (!vset().wake || VS.on || VS.wake || rec || document.hidden || SEC.locked || !SR_()) return;
   const r = VS.wake = new (SR_())(); r.lang = "tr-TR"; r.continuous = true; r.interimResults = true; let hit = "", ht = 0;
   const open = () => { clearTimeout(ht); if (VS.wake !== r) return; wakeStop(); vOpen(hit); };
@@ -6160,15 +6185,16 @@ function wakeStart() {
   r.onend = () => { if (VS.wake !== r) return; VS.wake = null; VS.wakeT = setTimeout(wakeStart, Math.min(30000, 500 + VS.bad * 2000)); };
   try { r.start(); } catch (e) { VS.wake = null; }
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden) { wakeStop(); if (VS.on) vClose(); } else { VS.bad = 0; setTimeout(wakeStart, 600); } });
-function voiceBoot() { const q = /[?&]dinle/.test(location.search); if (q) try { history.replaceState(null, "", location.pathname); } catch (e) {} if (q || vset().auto) setTimeout(() => vOpen(), 500); else wakeStart(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) { wakeStop(); if (VS.on && !NAT) vClose(); } else { VS.bad = 0; setTimeout(wakeStart, 600); } });
+function voiceBoot() { if (NAT) { NAT.ready(); setTimeout(() => { const l = vVoices(), w = vset().voice || (vWoman(l) || {}).name; if (w) NAT.voice(w); }, 1500); if (vset().wake && NAT.wakeState() === "kapali" && !NAT.locked()) NAT.wake(true, vset().phrase); } const q = /[?&]dinle/.test(location.search); if (q) try { history.replaceState(null, "", location.pathname); } catch (e) {} if (q || vset().auto) setTimeout(() => vOpen(), 500); else wakeStart(); }
 function voiceSetHTML() {
   const v = vset(), ck = (id, on, t, s) => `<label class="check"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span><b>${t}</b><br><small class="note">${s}</small></span></label>`;
   return `<div class="sheet-h"><h2>Sesli asistan</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div><form class="f" id="vs-f">${fld("vs-n", "Çağrı sözü", v.phrase, 'maxlength="30" autocomplete="off"', "Örnek: “Yaz kızım, Garanti kartla 450 lira market”")}
-    ${ck("vs-w", v.wake, "Çağrı sözünü duyunca dinlesin", "Uygulama ekranda açıkken çalışır. Mikrofon bu sırada sürekli açık kalır, pil harcar.")}${ck("vs-a", v.auto, "Uygulama açılınca dinlemeye başlasın", "“Hey Google, VIP Asistan'ı aç” dediğinizde doğrudan konuşabilirsiniz.")}${ck("vs-s", v.speak, "Yanıtları sesli söylesin", "Kapalıyken yalnız ekrana yazar.")}
-    <p class="note">Telefon kilitliyken ya da uygulama kapalıyken dinleyemez; Android bunu web uygulamalarına izin vermez. Söyledikleriniz yazıya çevrilmek için telefonun konuşma tanıma hizmetine (Chrome'da Google) gider.</p><div class="btns"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="talk">Şimdi konuş</button></div></form>`;
+    ${ck("vs-w", v.wake, "Çağrı sözünü duyunca dinlesin", NAT ? "Telefon kilitliyken de çalışır. Söz telefonun içinde tanınır; mikrofon açık kaldığı için pil harcar." : "Uygulama ekranda açıkken çalışır. Mikrofon bu sırada sürekli açık kalır, pil harcar.")}${ck("vs-a", v.auto, "Uygulama açılınca dinlemeye başlasın", "“Hey Google, VIP Asistan'ı aç” dediğinizde doğrudan konuşabilirsiniz.")}${(l => l.length ? `<div class="fld"><label for="vs-v">Asistanın sesi</label><select id="vs-v">${l.map((x, i) => `<option value="${esc(x.name)}" ${x.name === (v.voice || (vWoman(l) || l[0]).name) ? "selected" : ""}>Ses ${i + 1}</option>`).join("")}</select><small>Seçince örnek okur; kadın sesini buradan bulun</small></div>` : "")(vVoices())}${ck("vs-s", v.speak, "Yanıtları sesli söylesin", "Kapalıyken yalnız ekrana yazar.")}
+    <p class="note">${NAT ? "Kilitliyken yalnız kayıt ve not alır; borç, limit ve kayıtları okumaz. Çağrı sözünden sonra söyledikleriniz" : "Telefon kilitliyken ya da uygulama kapalıyken dinleyemez; Android bunu web uygulamalarına izin vermez. Söyledikleriniz"} yazıya çevrilmek için telefonun konuşma tanıma hizmetine (Chrome'da Google) gider.</p><div class="btns"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="talk">Şimdi konuş</button></div></form>`;
 }
-function bindVoiceSet() { $("#vs-f").onsubmit = e => { e.preventDefault(); const n = $("#vs-n").value.trim().replace(/\s+/g, " "); if (vKey(n).length < 5) return toast("Çağrı sözü en az 5 harf olsun; kısa söz yanlış açılır."); wakeStop(); vsave({phrase:n, wake:$("#vs-w").checked, auto:$("#vs-a").checked, speak:$("#vs-s").checked}); closeSheet(); render(); wakeStart(); toast("Çağrı sözü: " + n); }; }
+function bindVoiceSet() { const vv = $("#vs-v"); if (vv) vv.onchange = () => { vsave({voice:vv.value}); if (NAT) NAT.voice(vv.value); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance("Buyurun, yazıyorum."), x = !NAT && vVoices().find(y => y.name === vv.value); u.lang = "tr-TR"; if (x) u.voice = x; speechSynthesis.speak(u); } catch (e) {} };
+  $("#vs-f").onsubmit = e => { e.preventDefault(); const n = $("#vs-n").value.trim().replace(/\s+/g, " "); if (vKey(n).length < 5) return toast("Çağrı sözü en az 5 harf olsun; kısa söz yanlış açılır."); wakeStop(); vsave({phrase:n, wake:$("#vs-w").checked, auto:$("#vs-a").checked, speak:$("#vs-s").checked}); if (NAT) NAT.wake($("#vs-w").checked, n); closeSheet(); render(); wakeStart(); toast("Çağrı sözü: " + n); }; }
 
 // çevrimdışı sıra: internet yokken gelen fiş/dekont/ekstre ve anlaşılamayan mesajlar saklanır, bağlantı gelince otomatik işlenir
 const QK = "borc-defteri-queue";
@@ -7016,7 +7042,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272033";
+const APP_VER = "202612272049";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
