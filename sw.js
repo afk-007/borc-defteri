@@ -1,5 +1,5 @@
-// VIP Asistan · çevrimdışı önbellek (sürüm 202612270049)
-const CACHE = "borc-defteri-202612270049";
+// VIP Asistan · çevrimdışı önbellek (sürüm 202612271435)
+const CACHE = "borc-defteri-202612271435";
 const FILES = ["./", "index.html", "manifest.webmanifest", "vip-192.png", "vip-512.png", "vip-maskable.png", "vip-amblem.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("borc-defteri-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -19,6 +19,10 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || u.hostname.endsWith("googleapis.com") && !u.hostname.startsWith("fonts")) return; // Gemini çağrıları önbelleğe girmez
   if (e.request.mode === "navigate") { // sayfa: önce internet (güncel sürüm), yoksa önbellek
     e.respondWith(fetch(e.request.url, {cache:"no-store"}).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put("index.html", c)); return r; }).catch(() => caches.match("index.html")));
+    return;
+  }
+  if (u.origin === location.origin && u.pathname.includes("/ocr/")) { // okuma kitaplıkları büyük: sürüm değişince yeniden indirilmez (dosyalar değişirse adı artırın)
+    e.respondWith(caches.open("vip-ocr-1").then(c => c.match(e.request.url).then(hit => hit || fetch(e.request).then(r => { if (r.status === 200) c.put(e.request.url, r.clone()); return r; }))));
     return;
   }
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok && (u.origin === location.origin || u.hostname.startsWith("fonts"))) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return r; })));
