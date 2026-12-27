@@ -415,11 +415,11 @@ body{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));overflow-x:hid
 .applied{max-height:300px;overflow:auto}.apk-l{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:9px;line-height:1.45}
 
 /* sesli sohbet */
-#voice{position:fixed;inset:0;z-index:40;color:#fff;background:radial-gradient(90% 60% at 50% 34%,#0F4A3B,#06140F 72%);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));gap:14px}
+#voice{position:fixed;inset:0;z-index:40;color:#fff;background:radial-gradient(90% 55% at 50% 32%,#2B2413,#0E0F11 72%);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));gap:14px}
 #voice .x{align-self:flex-end;background:rgba(255,255,255,.12);color:#fff;width:44px;height:44px;border-radius:50%}
-.v-name{font:700 28px var(--f-display)}.v-st{font-size:15px;color:#C5D6CE;min-height:22px}
-.orb{position:relative;width:190px;height:190px;border:0;background:none;margin:26px 0;perspective:700px;transform-style:preserve-3d;flex:none}
-.orb i{position:absolute;inset:0;border-radius:50%}.orb .core{inset:30px;background:radial-gradient(circle at 32% 26%,#A8F0D8,#1FA07F 34%,#0A5A49 62%,#042018);box-shadow:0 0 50px rgba(60,197,160,.45),inset -10px -14px 30px rgba(0,0,0,.45)}
+.v-name{font:700 28px var(--f-display)}.v-name{color:#E9CF95}.v-st{font-size:15px;color:#D8D2C4;min-height:22px}
+.orb{position:relative;width:230px;height:230px;border:0;background:none;margin:26px 0;perspective:700px;transform-style:preserve-3d;flex:none}
+.orb i{position:absolute;inset:0;border-radius:50%}.orb .core{inset:22px;background:#0E0F11 url(vip-amblem.png) center/cover;box-shadow:0 0 46px rgba(217,179,106,.42)}
 .orb .o1,.orb .o2,.orb .o3{border:2.5px solid var(--gold);opacity:.85}
 @keyframes sp1{from{transform:rotateX(68deg) rotateZ(0) rotateY(12deg)}to{transform:rotateX(68deg) rotateZ(360deg) rotateY(12deg)}}@keyframes sp2{from{transform:rotateY(66deg) rotateZ(0) rotateX(14deg)}to{transform:rotateY(66deg) rotateZ(-360deg) rotateX(14deg)}}@keyframes sp3{from{transform:rotate3d(1,1,0,60deg) rotateZ(0) rotateX(10deg)}to{transform:rotate3d(1,1,0,60deg) rotateZ(360deg) rotateX(10deg)}}
 @keyframes puls{50%{transform:scale(1.1)}}
@@ -6171,7 +6171,22 @@ async function vHandle0(raw) {
   VS.pend = ""; VS.turn = 0; vSay(VS.lock ? "Bunun yanıtını kilit açılınca asistanda görebilirsiniz. Başka?" : vAnswer(), vListen);
 }
 // limit, borç, ekstre ve son ödeme soruları telefonda yanıtlanır; dışarı gitmez
+// günün / yarının / haftanın planı: kesin işler, gecikenler, takip edilecekler ve ödeme günleri (tutar sorulmadıkça söylenmez)
+function vPlan(n) {
+  const T = today(), hafta = /hafta/.test(n), yarin = /yarin/.test(n), a = yarin ? addDays(T, 1) : T, b = hafta ? addDays(T, 7) : a, ad = hafta ? "Bu hafta" : yarin ? "Yarın" : "Bugün";
+  const say = x => x.title + (x.time ? ", saat " + x.time : "") + (x.place ? ", " + x.place : "") + (hafta && x.date ? ", " + fmtD(parseISO(x.date)) : ""), all = ntOpen(), gun = x => x.date && parseISO(x.date) >= a && parseISO(x.date) <= b;
+  const kesin = all.filter(x => x.kind !== "follow" && gun(x)), gec = yarin ? [] : all.filter(x => x.date && parseISO(x.date) < T), bos = all.filter(x => !x.date && x.kind !== "note").concat(all.filter(x => x.kind === "follow" && x.date && parseISO(x.date) >= T && !gun(x)));
+  const tkp = all.filter(x => x.kind === "follow" && gun(x)).map(say).concat(trackDue(T).filter(x => !yarin || x.i.left >= 1).map(x => x.t.name + (x.i.over ? ", " + -x.i.left + " gün geçti" : x.i.left ? ", " + x.i.left + " gün kaldı" : ", bugün")));
+  const od = computeAll().upcoming.filter(u => u.status !== "odendi" && !u.gelir && u.amount >= 1 && u.date >= a && u.date <= b), out = [], cut = (l, k) => l.slice(0, k).join(". ") + (l.length > k ? ". Ve " + (l.length - k) + " kayıt daha" : "");
+  if (kesin.length) out.push(ad + " kesin yapılması gereken " + kesin.length + " iş var: " + cut(kesin.map(say), 5));
+  if (gec.length) out.push("Günü geçmiş, hâlâ açık " + gec.length + " iş var: " + cut(gec.map(x => x.title + ", " + fmtD(parseISO(x.date))), 4));
+  if (tkp.length) out.push("Takip edilecekler: " + cut(tkp, 4));
+  if (od.length) out.push("Ödeme günü gelenler: " + cut(od.map(u => upTitle(u) + (hafta ? ", " + fmtD(u.date) : "")), 4));
+  if (bos.length) out.push((out.length ? "Ayrıca bekleyen " : ad + " için tarihli iş yok, ama bekleyen ") + bos.length + " iş var: " + cut(bos.map(x => x.title + (x.date ? ", " + fmtD(parseISO(x.date)) : "")), 3));
+  return out.length ? out.join(". ") + "." : ad + " için kayıtlı bir iş, takip ya da ödeme yok.";
+}
 function vInfo(n) {
+  if (!/\b(sil|ekle|kaydet|not al|hatirlat)\b/.test(n) && (/\bplan(im|imiz|lar|larim|larimiz)?\b|gundem|program(im|imiz)\b/.test(n) || /yapilmasi gereken|yapmam gereken|yapmamiz gereken|yapacag|yapilacak(?!larim)|ne yapmaliy|\bislerim|\bisim var|takip edilecek|takip etmem|neler var|\bne var\b/.test(n) && /\bne\b|neler|nedir|var|soyle|hangi|oku/.test(n))) return vPlan(n);
   const C = computeAll(), T = C.T, soru = /ne kadar|\bkac\b|nedir|neler|ne zaman|\bne var\b|hangi|\bvar mi\b|soyle|\boku\b|listele|goster|\bne\b/.test(n), ay = /gecen ay/.test(n) ? prevYm(ym(T)) : ym(T);
   if (/(harcadim|harcamisim|harcama)/.test(n) && !/taksit/.test(n)) {
     if (/\bson\b/.test(n) && !/son \d+ (gun|ay)/.test(n)) { const l = S.tx.filter(t => ["harcama", "nakit", "gider"].includes(t.kind) && !t.adj && !t.transferId && t.date <= iso(T)).sort(byDate).reverse().slice(0, 3); return l.length ? "Son harcamalar: " + l.map(t => fmtD(parseISO(t.date)) + ", " + (t.desc || t.category || KIND[t.kind]) + ", " + money0(t.amount)).join(". ") + "." : "Kayıtlı harcama yok."; }
@@ -6183,7 +6198,7 @@ function vInfo(n) {
     const lim = /bugun/.test(n) ? 0 : /yarin/.test(n) ? 1 : /hafta/.test(n) ? 7 : 30, l = C.upcoming.filter(u => u.status !== "odendi" && !u.gelir && u.amount >= 1 && dayDiff(T, u.date) >= (lim === 1 ? 1 : 0) && dayDiff(T, u.date) <= lim), w = {0:"Bugün", 1:"Yarın", 7:"Bir hafta içinde", 30:"30 gün içinde"}[lim];
     return l.length ? w + " " + l.length + " ödeme var, toplam " + money0(l.reduce((s, u) => s + u.amount, 0)) + ". " + l.slice(0, 4).map(u => fmtD(u.date) + ", " + upTitle(u) + ", " + money0(u.amount)).join(". ") + "." : w + " ödeme görünmüyor."; }
   if (soru && /gelir|gelecek para/.test(n) && !/geldi/.test(n)) { const l = C.inc30; return l.length ? "30 gün içinde " + money0(C.incSum30) + " gelir bekleniyor. " + l.slice(0, 3).map(u => fmtD(u.date) + ", " + upTitle(u) + ", " + money0(u.amount)).join(". ") + "." : "30 gün içinde beklenen gelir yok."; }
-  if (/notlarim|yapilacaklarim|islerim|hatirlatmalarim|ne isim var|yapacaklarim|(bugun|yarin) ne var/.test(n) && !/\b(sil|ekle|kaydet)/.test(n)) { const g = /yarin/.test(n) ? iso(addDays(T, 1)) : /bugun/.test(n) ? iso(T) : "", l = ntOpen().filter(x => !g || x.date === g); return l.length ? (g ? "" : "Açık ") + l.length + " kayıt var. " + l.slice(0, 6).map(ntLine).join(". ") + (l.length > 6 ? ". Kalanı Notlar sayfasında." : ".") : (g ? "O gün için" : "Açık") + " not ya da iş yok."; }
+  if (/notlarim|yapilacaklarim|hatirlatmalarim/.test(n) && !/\b(sil|ekle|kaydet)/.test(n)) { const g = /yarin/.test(n) ? iso(addDays(T, 1)) : /bugun/.test(n) ? iso(T) : "", l = ntOpen().filter(x => !g || x.date === g); return l.length ? (g ? "" : "Açık ") + l.length + " kayıt var. " + l.slice(0, 6).map(ntLine).join(". ") + (l.length > 6 ? ". Kalanı Notlar sayfasında." : ".") : (g ? "O gün için" : "Açık") + " not ya da iş yok."; }
   if (soru && /kasa|nakit/.test(n)) return "Kasada " + money0(C.cash) + " var.";
   if (soru && /otel/.test(n) && /alacak|borc|kaldi/.test(n) && hotelHas()) { const b = hotelCalc().balance; return S.hotel.name + (b >= 0 ? " alacağınız " : " fazla tahsilat ") + money0(Math.abs(b)) + "."; }
   if (soru && /faiz/.test(n) && !matchAccount(n)) return "Aylık faiz yükü yaklaşık " + money0(C.monthInt) + (C.riskInt > 1 ? ", kartlarda asgari ödenirse " + money0(C.riskInt) + " daha eklenir." : ".");
@@ -7097,7 +7112,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272206";
+const APP_VER = "202612272213";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
