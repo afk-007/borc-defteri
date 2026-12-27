@@ -6065,11 +6065,18 @@ function micToggle() {
 // Android uygulaması içinde (VipNative): konuşma tanıma, seslendirme, dosya ve bildirim telefondan gelir
 const NAT = window.VipNative || null;
 if (NAT) {
-  let cur = null;
+  // bazı telefonlar yalnız ara metni verir, "cümle bitti" demez: 1,8 sn yeni söz gelmezse son metin tamam sayılır
+  let cur = null, part = "", ended = false, tm = 0;
+  const give = (r, t, fin) => { if (!r.onresult) return; const x = [{transcript:t}]; x.isFinal = fin; r.onresult({results:[x]}); };
+  const close = r => { clearTimeout(tm); if (cur !== r) return; cur = null; if (!ended && part) { ended = true; give(r, part, true); } if (r.onend) r.onend(); };
   window.__vipSR = (ty, t) => { const r = cur; if (!r) return;
+    if (ty === "part") { part = t; clearTimeout(tm); tm = setTimeout(() => { if (cur === r) { NAT.stop(true); close(r); } }, 1800); give(r, t, false); return; }
+    if (ty === "final") { ended = true; part = t; clearTimeout(tm); tm = setTimeout(() => close(r), 400); give(r, t, true); return; }
+    if (ty === "end") return close(r);
+    if (ty === "error" && part) return; // söz alındıysa sondaki hata önemsiz
     if (ty === "end") { cur = null; if (r.onend) r.onend(); } else if (ty === "error") { if (r.onerror) r.onerror({error:t}); }
     else if (r.onresult) { const x = [{transcript:t}]; x.isFinal = ty === "final"; r.onresult({results:[x]}); } };
-  window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { cur = this; NAT.listen(); } stop() { if (cur === this) NAT.stop(false); } abort() { if (cur === this) { cur = null; NAT.stop(true); } } };
+  window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { const r = cur = this; part = ""; ended = false; clearTimeout(tm); tm = setTimeout(() => { if (cur === r) { NAT.stop(true); close(r); } }, 14000); NAT.listen(); } stop() { if (cur !== this) return; NAT.stop(false); clearTimeout(tm); tm = setTimeout(() => { NAT.stop(true); close(this); }, 1200); } abort() { if (cur === this) { cur = null; clearTimeout(tm); NAT.stop(true); } } };
   let say = null, no = 0; window.__vipTTS = id => { if (say && say.id === id) { const u = say.u; say = null; if (u.onend) u.onend(); } };
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
   Object.defineProperty(window, "speechSynthesis", {configurable:true, value:{getVoices:() => [], get speaking() { return !!say; }, speak(u) { say = {id:"s" + (++no), u}; NAT.speak(say.id, u.text); }, cancel() { say = null; NAT.hush(); }}});
@@ -6103,15 +6110,17 @@ function vOpen(first) {
 function vClose(keep) { VS.on = false; if (NAT && !keep) NAT.talk(false); try { if (VS.r) VS.r.abort(); } catch (e) {} VS.r = null; try { speechSynthesis.cancel(); } catch (e) {} const b = $("#voice"); b.hidden = true; b.innerHTML = ""; renderChat(); wakeStart(); backSync(); }
 function vTap() { if (VS.state === "konus") { VS.sayId = 0; try { speechSynthesis.cancel(); } catch (e) {} vListen(); } else if (VS.state === "dinle") { try { VS.r.stop(); } catch (e) {} } else if (VS.state === "bekle") { VS.quiet = 0; vListen(); } }
 function vListen() {
-  if (!VS.on) return; const SR = SR_(), r = VS.r = new SR(); let fin = "", err = "";
+  if (!VS.on) return; const SR = SR_(), r = VS.r = new SR(); let fin = "", err = "", last = "", tm = 0, done = false;
   r.lang = "tr-TR"; r.interimResults = true; r.continuous = false; vUI("dinle");
-  r.onresult = e => { let t = ""; for (const x of e.results) { t += x[0].transcript; if (x.isFinal) fin = t; } if (VS.r === r) vUI("dinle", t.trim(), "ben"); };
+  r.onresult = e => { let t = ""; for (const x of e.results) { t += x[0].transcript; if (x.isFinal) fin = t; } last = t; clearTimeout(tm); tm = setTimeout(() => { try { r.abort(); } catch (x) {} r.onend(); }, 2300); if (VS.r === r) vUI("dinle", t.trim(), "ben"); };
   r.onerror = e => { err = e.error; };
-  r.onend = () => { if (VS.r !== r || !VS.on) return; VS.r = null; const t = fin.trim();
+  r.onend = () => { clearTimeout(tm); if (done) return; done = true; if (VS.r !== r || !VS.on) return; VS.r = null; const t = (fin || last).trim();
     if (t) { VS.quiet = 0; vHandle(t); return; }
     if (/not-allowed|service/.test(err)) { vUI("bekle", "Mikrofon izni yok. Tarayıcı ayarlarından izin verin."); return; }
     if (err === "network") { vUI("bekle", "Konuşma tanıma için internet gerekiyor."); return; }
-    if (++VS.quiet >= 2) vUI("bekle"); else setTimeout(vListen, 250); };
+    if (++VS.quiet === 1) return vSay("Sizi duyamadım. Buyurun, dinliyorum.", vListen);
+    if (NAT && VS.lock) return vSay("Kapatıyorum. Çağırırsanız buradayım.", vClose); // kilitliyken çağrı sözü yeniden dinlesin
+    vUI("bekle"); };
   try { r.start(); } catch (e) { vUI("bekle"); }
 }
 const vNum = {bir:0, birinci:0, ilk:0, iki:1, ikinci:1, uc:2, ucuncu:2, dort:3, dorduncu:3};
@@ -6120,7 +6129,8 @@ function vChoice(n) { // açık seçenek varken söylenen sıra ya da ad
   const w = n.split(/[^a-z0-9]+/).filter(Boolean); if (w.length <= 3) for (const x of w) if (vNum[x] != null && m.choices[vNum[x]]) return vNum[x];
   const sc = m.choices.map(c => { const l = norm(c.label); return w.filter(x => x.length >= 3 && l.includes(x)).length; }), top = Math.max(...sc); return top > 0 && sc.filter(x => x === top).length === 1 ? sc.indexOf(top) : -1;
 }
-async function vHandle(raw) {
+async function vHandle(raw) { try { await vHandle0(raw); } catch (e) { console.error(e); if (VS.on) { VS.pend = ""; VS.turn = 0; vSay("Bir hata oldu, bunu yazamadım. Yeniden söyler misiniz?", vListen); } } }
+async function vHandle0(raw) {
   let t = raw.trim(); const w = t.split(/\s+/), ce = vCallEnd(w, true); if (ce > 0) t = w.slice(ce).join(" ");
   { const x = t.split(/\s+/); if (x.length && vKey(x[0]) === vKey(vset().ad)) t = x.slice(1).join(" "); } // "Teresa, …" diye başlanırsa ad cümleye karışmaz
   const n = norm(t).replace(/[.,!?]/g, "").trim(); vUI("dusun");
@@ -6141,10 +6151,11 @@ async function vHandle(raw) {
   const q = VS.pend ? "" : vQuery(n); if (q) return vSay(q + " Başka?", vListen);
   const k = vChoice(n); let said = t;
   if (k >= 0) { said = S.chat[S.chat.length - 1].choices[k].label; pickChoice(S.chat.length - 1, k); VS.pend = ""; }
-  else { if (VS.pend) said = VS.pend + " " + t;
+  else { const slow = setTimeout(() => { if (VS.on && VS.state === "dusun") vUI("dusun", "Biraz sürüyor, bekleyin…"); }, 7000); if (VS.pend) said = VS.pend + " " + t;
     // tarihli ama para, hesap ve soru içermeyen söz: hatırlatma olarak yazılır
     const sn = norm(said), dated = /\b(yarin|bugun|aksam|sabah|haftaya|saat \d|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar gunu|ayin \d)/.test(sn) && !matchAccount(sn) && !/\b(tl|lira|bin|kurus)\b|₺|dim\b|dum\b|tim\b|tum\b|geldi|gitti|ne kadar|\bkac\b|nedir|neler|ne var|hatirlat|not al|kaydet/.test(sn);
-    await ask(dated ? said + " hatırlat" : said); }
+    const ok = await Promise.race([ask(dated ? said + " hatırlat" : said).then(() => true), new Promise(r => setTimeout(() => r(false), 30000))]); clearTimeout(slow);
+    if (!ok && VS.on) { VS.pend = ""; VS.turn = 0; return vSay("Yanıt gecikti. Sonucu yazışma ekranında görürsünüz. Başka?", vListen); } }
   if (!VS.on) return;
   const m = [...S.chat].reverse().find(x => x.role === "bot") || {}, did = m.applied && m.applied.length && !m.undone, open = m.choices && m.picked == null;
   if (did || open) { VS.pend = ""; VS.turn = 0; return vSay("“" + said + "” dediniz. " + vAnswer(), vListen); }
@@ -7061,7 +7072,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272121";
+const APP_VER = "202612272153";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
