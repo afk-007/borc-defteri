@@ -1,0 +1,51 @@
+{
+ "name": "VIP Asistan",
+ "short_name": "VIP Asistan",
+ "lang": "tr",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#0E0F11",
+ "theme_color": "#0A6B58",
+ "description": "Kart, KMH, kredi ve gelir-gider takibi",
+ "icons": [
+  {
+   "src": "vip-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "vip-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "vip-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "share_target": {
+  "action": "./share-target",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "files": [
+    {
+     "name": "doc",
+     "accept": [
+      "application/pdf",
+      "image/*",
+      ".pdf"
+     ]
+    }
+   ]
+  }
+ }
+}
