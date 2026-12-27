@@ -478,7 +478,7 @@ body{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));overflow-x:hid
 <nav class="tabs" aria-label="Bölümler"><div class="in">
   <button class="tab" data-view="ozet"><svg class="i" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Ana sayfa</button>
   <button class="tab" data-view="hesap"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Kartlar</button>
-  <button class="tab mid" data-view="asistan"><span class="orb-s"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>Asistan</button>
+  <button class="tab mid" data-view="asistan"><span class="orb-s"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><span id="tab-ad">Asistan</span></button>
   <button class="tab" data-view="analiz"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Analiz</button>
   <button class="tab" data-view="menu"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>Menü</button>
 </div></nav>
@@ -1954,7 +1954,8 @@ function render() {
   sync.textContent = S.mode === "cloud" ? "Hesabınızda kayıtlı" : "Bu cihazda kayıtlı";
   sync.className = "sync" + (S.mode === "cloud" ? " cloud" : "");
   for (const v of ["ozet", "hesap", "hareket", "gelir", "analiz", "otelciro", "asistan", "alisveris", "arac", "takip", "notlar", "menu"]) $("#v-" + v).hidden = S.view !== v;
-  { const sub = SUBV[S.view], t = S.view === "otelciro" ? S.hotel.name || sub : sub; $("#v-title").textContent = t || "VIP Asistan"; $("#nav-back").hidden = !sub; const lg = $("#top-logo"); if (lg) lg.hidden = !!sub; }
+  $("#tab-ad").textContent = vset().ad;
+  { const sub = SUBV[S.view], t = S.view === "otelciro" ? S.hotel.name || sub : sub; $("#v-title").textContent = t || (S.view === "asistan" ? vset().ad : "VIP Asistan"); $("#nav-back").hidden = !sub; const lg = $("#top-logo"); if (lg) lg.hidden = !!sub; }
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-current", b.dataset.view === (SUBV[S.view] ? "menu" : S.view) ? "page" : "false"));
   $("#fab").hidden = !["hesap", "hareket", "gelir"].includes(S.view) || !S.accounts.length;
   renderOzet(C); renderHesap(C); renderHareket(C); renderGelir(C); if (S.view === "analiz") renderAnaliz(C); if (S.view === "otelciro") renderOtelTab(); if (S.view === "alisveris") renderAlisveris(); if (S.view === "arac") renderArac(); renderTakip(); renderNotlar(); renderMenu(C); deck(); backSync();
@@ -3854,7 +3855,7 @@ function renderChat() {
   $("#examples").innerHTML = EXAMPLES.map(t => `<button class="chip" data-act="example-chip" data-text="${esc(t)}">${esc(t)}</button>`).join("");
   $("#ai-note").textContent = S.aiNote || "Klavyenizdeki mikrofon ile sesli de yazabilirsiniz. Kaydedilen her işlemi tek dokunuşla geri alabilirsiniz.";
   if (!S.chat.length) {
-    box.innerHTML = `<div class="msg bot">Merhaba. Harcamanızı, ödemenizi ya da çekiminizi gündelik dille yazın; doğru kartı veya hesabı bulup kaydedeyim. Fiş ya da dekont fotoğrafını kamera düğmesiyle gönderebilir, mikrofon düğmesiyle söyleyebilirsiniz. Her ay gelen hesap özetini (ekstre) de aynı düğmeyle gönderebilirsiniz; limit, faiz ve asgari ödeme oranını ondan okurum. Birden fazla işlemi tek mesajda yazabilirsiniz.\n\nÖrnek: “Dün Bonus kartla 1.250 TL Migros, YKB kartıma 5 bin ödeme yaptım.”</div>`;
+    box.innerHTML = `<div class="msg bot">Merhaba, ben ${esc(vset().ad)}. Harcamanızı, ödemenizi ya da çekiminizi gündelik dille yazın; doğru kartı veya hesabı bulup kaydedeyim. Fiş ya da dekont fotoğrafını kamera düğmesiyle gönderebilir, mikrofon düğmesiyle söyleyebilirsiniz. Her ay gelen hesap özetini (ekstre) de aynı düğmeyle gönderebilirsiniz; limit, faiz ve asgari ödeme oranını ondan okurum. Birden fazla işlemi tek mesajda yazabilirsiniz.\n\nÖrnek: “Dün Bonus kartla 1.250 TL Migros, YKB kartıma 5 bin ödeme yaptım.”</div>`;
     return;
   }
   box.innerHTML = S.chat.map((m, i) => {
@@ -6068,7 +6069,7 @@ if (NAT) {
 }
 async function natSave(name, blob, open) { return NAT.save(name, (blob.type || "application/octet-stream").split(";")[0], b64(await blob.arrayBuffer()), !!open); }
 const LS_VOICE = "borc-defteri-ses", SR_ = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-function vset() { let o = {}; try { o = JSON.parse(localStorage.getItem(LS_VOICE) || "{}") || {}; } catch (e) {} return {phrase:"Yaz kızım", speak:true, wake:false, auto:false, ...o}; }
+function vset() { let o = {}; try { o = JSON.parse(localStorage.getItem(LS_VOICE) || "{}") || {}; } catch (e) {} return {ad:"Teresa", phrase:"Yaz kızım", speak:true, wake:false, auto:false, ...o}; }
 // çağrı sözü cümlede nerede bitiyor: "yaz kızım" bitişik ya da ayrı yazılsa da bulunur; yoksa -1
 const vKey = s => norm(s).replace(/[^a-z0-9]/g, "");
 function vCallEnd(ws, only) { const k = vKey(vset().phrase); for (let i = 0; i < (only ? 1 : ws.length); i++) { let a = ""; for (let j = i; j < ws.length && a.length < k.length; j++) { a += vKey(ws[j]); if (a === k) return j + 1; } } return -1; }
@@ -6076,7 +6077,7 @@ const vsave = p => { try { localStorage.setItem(LS_VOICE, JSON.stringify({...vse
 const VS = {on:false, state:"", r:null, quiet:0, wake:null, wakeT:0, bad:0};
 function vUI(state, text, who) {
   const b = $("#voice"); VS.state = state; if (!VS.on) return;
-  if (b.hidden || !b.firstChild) { b.hidden = false; b.innerHTML = `<button class="x" data-act="v-close" aria-label="Kapat">✕</button><div class="v-name">VIP Asistan</div><button class="orb" data-act="v-orb" aria-label="Dinle ya da durdur"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="core"></i></button><div class="v-st" id="v-st" role="status"></div><div class="v-log" id="v-log"></div>`; }
+  if (b.hidden || !b.firstChild) { b.hidden = false; b.innerHTML = `<button class="x" data-act="v-close" aria-label="Kapat">✕</button><div class="v-name">${esc(vset().ad)}</div><button class="orb" data-act="v-orb" aria-label="Dinle ya da durdur"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="core"></i></button><div class="v-st" id="v-st" role="status"></div><div class="v-log" id="v-log"></div>`; }
   b.dataset.st = state; $("#v-st").textContent = {dinle:"Dinliyorum", dusun:"Bakıyorum", konus:"Konuşuyorum", bekle:"Konuşmak için küreye dokunun"}[state] || "";
   if (text != null) { const l = $("#v-log"), last = l.lastElementChild; if (last && last.dataset.live && who === "ben") last.textContent = text; else l.insertAdjacentHTML("beforeend", `<p class="${who === "ben" ? "me" : ""}"${who === "ben" ? ' data-live="1"' : ""}>${esc(text)}</p>`); l.scrollTop = l.scrollHeight; }
   if (state !== "dinle") document.querySelectorAll("#v-log [data-live]").forEach(p => p.removeAttribute("data-live"));
@@ -6110,10 +6111,12 @@ function vChoice(n) { // açık seçenek varken söylenen sıra ya da ad
 }
 async function vHandle(raw) {
   let t = raw.trim(); const w = t.split(/\s+/), ce = vCallEnd(w, true); if (ce > 0) t = w.slice(ce).join(" ");
+  { const x = t.split(/\s+/); if (x.length && vKey(x[0]) === vKey(vset().ad)) t = x.slice(1).join(" "); } // "Teresa, …" diye başlanırsa ad cümleye karışmaz
   const n = norm(t).replace(/[.,!?]/g, "").trim(); vUI("dusun");
   if (!n) return vSay("Buyurun, yazıyorum.", vListen);
   if (/^(kapat|tamam kapat|bitti|bu kadar|gorusuruz|hoscakal|tesekkurler|tesekkur ederim|sag ol|yeter|tamam|tamam kizim|yeter kizim|hayir bu kadar)$/.test(n)) return vSay("Rica ederim, görüşürüz.", vClose);
   if (/^(geri al|bunu geri al|son islemi geri al|yanlis oldu geri al)$/.test(n)) { for (let i = S.chat.length - 1; i >= 0; i--) { const m = S.chat[i]; if (m.role === "bot" && m.applied && m.applied.length && !m.undone) { undoMsg(i); return vSay("Geri aldım. Doğrusunu söyleyin.", vListen); } } return vSay("Geri alınacak bir işlem yok.", vListen); }
+  if (/^(senin )?ad(in|iniz) ne(dir)?$|^(sen )?kimsin( sen)?$/.test(n)) return vSay("Adım " + vset().ad + ". Kayıtlarınızı ve notlarınızı ben tutuyorum. Buyurun.", vListen);
   if (/^(vazgec|vazgectim|bosver|iptal|bastan)$/.test(n)) { VS.pend = ""; VS.turn = 0; return vSay("Tamam, yazmadım. Baştan söyleyin.", vListen); }
   // önceki söz anlaşılmadıysa: "not al" denirse olduğu gibi nota geçer, yoksa yanıt önceki sözle birleştirilir
   if (VS.pend && /^(evet|not|not al|nota yaz|not olarak yaz|not olsun|evet not al|oldugu gibi yaz|yaz)$/.test(n)) {
@@ -6127,7 +6130,10 @@ async function vHandle(raw) {
   const q = VS.pend ? "" : vQuery(n); if (q) return vSay(q + " Başka?", vListen);
   const k = vChoice(n); let said = t;
   if (k >= 0) { said = S.chat[S.chat.length - 1].choices[k].label; pickChoice(S.chat.length - 1, k); VS.pend = ""; }
-  else { if (VS.pend) said = VS.pend + " " + t; await ask(said); }
+  else { if (VS.pend) said = VS.pend + " " + t;
+    // tarihli ama para, hesap ve soru içermeyen söz: hatırlatma olarak yazılır
+    const sn = norm(said), dated = /\b(yarin|bugun|aksam|sabah|haftaya|saat \d|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar gunu|ayin \d)/.test(sn) && !matchAccount(sn) && !/\b(tl|lira|bin|kurus)\b|₺|dim\b|dum\b|tim\b|tum\b|geldi|gitti|ne kadar|\bkac\b|nedir|neler|ne var|hatirlat|not al|kaydet/.test(sn);
+    await ask(dated ? said + " hatırlat" : said); }
   if (!VS.on) return;
   const m = [...S.chat].reverse().find(x => x.role === "bot") || {}, did = m.applied && m.applied.length && !m.undone, open = m.choices && m.picked == null;
   if (did || open) { VS.pend = ""; VS.turn = 0; return vSay("“" + said + "” dediniz. " + vAnswer(), vListen); }
@@ -6189,12 +6195,12 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { wak
 function voiceBoot() { if (NAT) { NAT.ready(); setTimeout(() => { const l = vVoices(), w = vset().voice || (vWoman(l) || {}).name; if (w) NAT.voice(w); }, 1500); if (vset().wake && NAT.wakeState() === "kapali" && !NAT.locked()) NAT.wake(true, vset().phrase); } const q = /[?&]dinle/.test(location.search); if (q) try { history.replaceState(null, "", location.pathname); } catch (e) {} if (q || vset().auto) setTimeout(() => vOpen(), 500); else wakeStart(); }
 function voiceSetHTML() {
   const v = vset(), ck = (id, on, t, s) => `<label class="check"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span><b>${t}</b><br><small class="note">${s}</small></span></label>`;
-  return `<div class="sheet-h"><h2>Sesli asistan</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div><form class="f" id="vs-f">${fld("vs-n", "Çağrı sözü", v.phrase, 'maxlength="30" autocomplete="off"', "Örnek: “Yaz kızım, Garanti kartla 450 lira market”")}
+  return `<div class="sheet-h"><h2>Sesli asistan</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div><form class="f" id="vs-f">${fld("vs-ad", "Asistanın adı", v.ad, 'maxlength="20" autocomplete="off"')}${fld("vs-n", "Çağrı sözü", v.phrase, 'maxlength="30" autocomplete="off"', NAT ? "Kilitliyken yalnız sözlükteki kelimeler tanınır. “Yaz kızım” denendi; özel adlar çalışmayabilir." : "Örnek: “Yaz kızım, Garanti kartla 450 lira market”")}
     ${ck("vs-w", v.wake, "Çağrı sözünü duyunca dinlesin", NAT ? "Telefon kilitliyken de çalışır. Söz telefonun içinde tanınır; mikrofon açık kaldığı için pil harcar." : "Uygulama ekranda açıkken çalışır. Mikrofon bu sırada sürekli açık kalır, pil harcar.")}${ck("vs-a", v.auto, "Uygulama açılınca dinlemeye başlasın", "“Hey Google, VIP Asistan'ı aç” dediğinizde doğrudan konuşabilirsiniz.")}${(l => l.length ? `<div class="fld"><label for="vs-v">Asistanın sesi</label><select id="vs-v">${l.map((x, i) => `<option value="${esc(x.name)}" ${x.name === (v.voice || (vWoman(l) || l[0]).name) ? "selected" : ""}>Ses ${i + 1}</option>`).join("")}</select><small>Seçince örnek okur; kadın sesini buradan bulun</small></div>` : "")(vVoices())}${ck("vs-s", v.speak, "Yanıtları sesli söylesin", "Kapalıyken yalnız ekrana yazar.")}
     <p class="note">${NAT ? "Kilitliyken yalnız kayıt ve not alır; borç, limit ve kayıtları okumaz. Çağrı sözünden sonra söyledikleriniz" : "Telefon kilitliyken ya da uygulama kapalıyken dinleyemez; Android bunu web uygulamalarına izin vermez. Söyledikleriniz"} yazıya çevrilmek için telefonun konuşma tanıma hizmetine (Chrome'da Google) gider.</p><div class="btns"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="talk">Şimdi konuş</button></div></form>`;
 }
 function bindVoiceSet() { const vv = $("#vs-v"); if (vv) vv.onchange = () => { vsave({voice:vv.value}); if (NAT) NAT.voice(vv.value); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance("Buyurun, yazıyorum."), x = !NAT && vVoices().find(y => y.name === vv.value); u.lang = "tr-TR"; if (x) u.voice = x; speechSynthesis.speak(u); } catch (e) {} };
-  $("#vs-f").onsubmit = e => { e.preventDefault(); const n = $("#vs-n").value.trim().replace(/\s+/g, " "); if (vKey(n).length < 5) return toast("Çağrı sözü en az 5 harf olsun; kısa söz yanlış açılır."); wakeStop(); vsave({phrase:n, wake:$("#vs-w").checked, auto:$("#vs-a").checked, speak:$("#vs-s").checked}); if (NAT) NAT.wake($("#vs-w").checked, n); closeSheet(); render(); wakeStart(); toast("Çağrı sözü: " + n); }; }
+  $("#vs-f").onsubmit = e => { e.preventDefault(); const n = $("#vs-n").value.trim().replace(/\s+/g, " "); if (vKey(n).length < 5) return toast("Çağrı sözü en az 5 harf olsun; kısa söz yanlış açılır."); wakeStop(); vsave({ad:$("#vs-ad").value.trim().slice(0, 20) || "Teresa", phrase:n, wake:$("#vs-w").checked, auto:$("#vs-a").checked, speak:$("#vs-s").checked}); if (NAT) NAT.wake($("#vs-w").checked, n); closeSheet(); render(); wakeStart(); toast(vset().ad + " hazır · çağrı sözü: " + n); }; }
 
 // çevrimdışı sıra: internet yokken gelen fiş/dekont/ekstre ve anlaşılamayan mesajlar saklanır, bağlantı gelince otomatik işlenir
 const QK = "borc-defteri-queue";
@@ -6553,10 +6559,12 @@ function localPerson(text) {
   if (/\botel|son odeme|maas/.test(s)) return null;
   // ad: bilinen kişi ya da ek almış (a/e/ya/ye/dan/den/tan/ten/in) hesap/banka olmayan kelime
   const toks = s.split(/[^a-z0-9]+/).filter(Boolean);
+  const buy = /\baldim\b/.test(s) && !/borc|gonderdim|yolladim|havale|\beft\b|attim|verdim|geldi|odedi|gonderdi|yolladi|geri /.test(s);
   let p = null, name = null, tok = "";
   for (const w of toks) { const q = personFind(w); if (q) { p = q; tok = w; break; } }
   if (!p) for (let i = 0; i < toks.length; i++) {
     const m = toks[i].match(/^([a-z]{3,}?)(ya|ye|dan|den|tan|ten|nin|nun|in|un|a|e)$/); if (!m || P_STOP.has(m[1]) || P_STOP.has(toks[i]) || /^(kart|hesa|ekstre|borc|asgari|taksit|kredi|kasa|fatura|banka|vadesiz|limit|kira)/.test(m[1]) || MONTHS.includes(m[1]) || /^\d/.test(m[1])) continue;
+    if (catFor(toks[i]) || buy && !/(dan|den|tan|ten)$/.test(toks[i])) continue; // "benzin aldım", "marketten aldım": alışveriş, kişi değil
     if (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(toks[i], al)) || norm(a.name || "").split(/\s+/).includes(m[1])) || (S.units || []).some(u => norm(u.name).split(/\s+/).includes(m[1]))) continue;
     const orig = text.split(/[^\p{L}'’]+/u).find(w => norm(w).replace(/['’]/g, "") === toks[i]) || m[1];
     name = (/['’]/.test(orig) ? orig.replace(/['’].*$/, "") : orig.slice(0, m[1].length)).replace(/^./, c => c.toLocaleUpperCase("tr")); tok = toks[i]; break;
@@ -7042,7 +7050,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272049";
+const APP_VER = "202612272102";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
