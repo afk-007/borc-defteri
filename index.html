@@ -412,7 +412,7 @@ body{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));overflow-x:hid
 .pgF{transform-origin:0 200px;animation:pgF .46s cubic-bezier(.2,.8,.2,1)}.pgB{transform-origin:100% 200px;animation:pgB .46s cubic-bezier(.2,.8,.2,1)}
 @keyframes pgF{from{opacity:0;transform:perspective(1200px) translateX(52px) rotateY(-20deg)}}@keyframes pgB{from{opacity:0;transform:perspective(1200px) translateX(-52px) rotateY(20deg)}}
 .sheet{animation:up3 .34s cubic-bezier(.2,.9,.3,1)}@keyframes up3{from{transform:perspective(1200px) translateY(60px) rotateX(-10deg);opacity:.3}}
-.applied{max-height:300px;overflow:auto}
+.applied{max-height:300px;overflow:auto}.apk-l{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:9px;line-height:1.45}
 
 /* sesli sohbet */
 #voice{position:fixed;inset:0;z-index:40;color:#fff;background:radial-gradient(90% 60% at 50% 34%,#0F4A3B,#06140F 72%);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));gap:14px}
@@ -2426,13 +2426,22 @@ document.addEventListener("pointerout", e => { const el = e.target.closest && e.
 { let q = 0; window.addEventListener("deviceorientation", e => { if (q || e.gamma == null) return; q = requestAnimationFrame(() => { q = 0; if (calm()) return; const s = document.documentElement.style; s.setProperty("--gx", Math.max(-1, Math.min(1, e.gamma / 35)).toFixed(2)); s.setProperty("--gy", Math.max(-1, Math.min(1, (e.beta - 45) / 35)).toFixed(2)); }); }); }
 window.addEventListener("resize", () => deck());
 
+// ---------- Android uygulaması: kilitliyken dinleme yalnız onda çalışır ----------
+const APK_V = 1, APK_URL = "android/VIP-Asistan.apk";
+const apkNeed = () => NAT ? (typeof NAT.version === "function" ? NAT.version() : 0) < APK_V : /Android/i.test(navigator.userAgent) && !window.claude;
+function apkHTML() {
+  const li = NAT ? ["<b>İndir</b>'e basın, inen dosyayı açıp güncelleyin. Kayıtlarınız yerinde kalır."] : ["Aşağıdan yedek alın. Yeni uygulama bu kayıtları kendiliğinden göremez.", "<b>İndir</b>'e basın, inen <b>VIP-Asistan.apk</b> dosyasını açın.", "Telefon sorarsa Chrome için “Bu kaynaktan izin ver”i açın. “Otomatik Engelleyici” durdurursa Ayarlar → Güvenlik ve gizlilik'ten kapatın, kurulum bitince yeniden açın.", "Yeni uygulamayı açın, şifre belirleyin, Menü → <b>Veri ve yedek</b>'ten yedeği yükleyin.", "Menü → <b>Sesli asistan</b> → <b>Çağrı sözünü duyunca dinlesin</b> → <b>Kaydet</b>. Sorulan izinleri verin.", "Kayıtlar tamsa bundan sonra yalnız yeni uygulamayı kullanın; ikisi birbirini güncellemez."];
+  return `<div class="sheet-h"><h2>${NAT ? "Uygulamayı güncelle" : "Kilitliyken dinleyen uygulama"}</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>
+    ${NAT ? "" : `<p class="note">Telefon kilitliyken “${esc(vset().phrase)}” demek için bu uygulama bir kez kurulur. Deneme sürümüdür.</p>`}<ol class="apk-l">${li.map(x => `<li>${x}</li>`).join("")}</ol>
+    <div class="btns">${NAT ? "" : `<button class="btn" data-act="data">1. Yedek al</button>`}<a class="btn pri" style="text-align:center;text-decoration:none" href="${APK_URL}?v=${APK_V}" ${NAT ? "" : "download"}>${NAT ? "" : "2. "}İndir</a></div>`;
+}
 function renderMenu(C) {
   const el = $("#menu-body"); if (!el || S.view !== "menu") return;
   const ntN = ntOpen().length, tkN = trackDue(C.T).length, n30 = S.tx.filter(t => t.date.slice(0, 7) === ym(C.T)).length;
   const L = [["hareket", "hareket", "Hareketler", n30 + " bu ay"], ["gelir", "fatura", "Gelir ve gider", S.recurring.length + " sabit kalem"], ["takip", "takip", "Takip", tkN ? tkN + " yaklaşan" : "Tarihli işler"], ["notlar", "not", "Notlar", ntN ? ntN + " açık" : "Not yok"], ["alisveris", "alisveris", "Alışveriş", "Liste ve fiyat"], ["arac", "arac", "Araç", "Yakıt ve bakım"], ["otelciro", "otel", S.hotel.name || "Otel", "Ciro ve alacak"]];
   const tile = (attr, img, t, s) => `<button class="mt" ${attr}><img src="gorsel/i-${img}.webp" alt=""><b>${esc(t)}</b><small>${esc(s)}</small></button>`;
   el.innerHTML = `<div class="mgrid">${L.map(([v, i, t, s]) => tile(`data-act="go" data-view="${v}"`, i, t, s)).join("")}${tile('data-act="voice-set"', "ses", "Sesli asistan", "“" + vset().phrase + "”")}${tile('data-act="sec"', "guvenlik", "Güvenlik", "Şifre ve kilit")}</div>
-    <div class="list"><button class="row" data-act="data"><div class="main"><span class="t">Veri ve yedek</span><span class="s">Yedek al, geri yükle, Gemini anahtarı</span></div></button><button class="row" data-act="memory"><div class="main"><span class="t">Asistanın öğrendikleri</span><span class="s">Öğrettiğiniz kurallar</span></div></button></div>`;
+    ${apkNeed() ? `<button class="fold-h" data-act="apk"><img src="gorsel/i-ses.webp" alt=""><span class="main"><b>${NAT ? "Uygulama güncellemesi var" : "Kilitliyken dinlesin"}</b><small>${NAT ? "Dokunun, indirin" : "Android uygulamasını kurun"}</small></span></button>` : ""}<div class="list"><button class="row" data-act="data"><div class="main"><span class="t">Veri ve yedek</span><span class="s">Yedek al, geri yükle, Gemini anahtarı</span></div></button><button class="row" data-act="memory"><div class="main"><span class="t">Asistanın öğrendikleri</span><span class="s">Öğrettiğiniz kurallar</span></div></button></div>`;
 }
 
 // ---------- birikimli harcama eğrisi: bu ay ile geçen ay ----------
@@ -3046,6 +3055,7 @@ function renderSheet(C) {
   else if (s.type === "sec") body = secSheetHTML();
   else if (s.type === "sync") { if (!accById(s.id)) { closeSheet(); return; } body = syncHTML(s.id); }
   else if (s.type === "voice") body = voiceSetHTML();
+  else if (s.type === "apk") body = apkHTML();
   else if (s.type === "draws") body = drawsHTML();
   else if (s.type === "autopay") body = autopaySheetHTML(s.id);
   else if (s.type === "products") body = productsHTML();
@@ -3635,6 +3645,7 @@ document.addEventListener("click", e => {
     case "ana-tab": S.anaTab = el.dataset.t; render(); lively($("#v-analiz")); break;
     case "sync": openSheet({type:"sync", id}); break;
     case "talk": vOpen(); break;
+    case "apk": openSheet({type:"apk"}); break;
     case "voice-set": openSheet({type:"voice"}); break;
     case "v-close": vClose(); break;
     case "v-orb": vTap(); break;
@@ -7050,7 +7061,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272102";
+const APP_VER = "202612272121";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
