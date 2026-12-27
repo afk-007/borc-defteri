@@ -1957,7 +1957,7 @@ function render() {
   { const sub = SUBV[S.view], t = S.view === "otelciro" ? S.hotel.name || sub : sub; $("#v-title").textContent = t || "VIP Asistan"; $("#nav-back").hidden = !sub; const lg = $("#top-logo"); if (lg) lg.hidden = !!sub; }
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-current", b.dataset.view === (SUBV[S.view] ? "menu" : S.view) ? "page" : "false"));
   $("#fab").hidden = !["hesap", "hareket", "gelir"].includes(S.view) || !S.accounts.length;
-  renderOzet(C); renderHesap(C); renderHareket(C); renderGelir(C); if (S.view === "analiz") renderAnaliz(C); if (S.view === "otelciro") renderOtelTab(); if (S.view === "alisveris") renderAlisveris(); if (S.view === "arac") renderArac(); renderTakip(); renderNotlar(); renderMenu(C); deck();
+  renderOzet(C); renderHesap(C); renderHareket(C); renderGelir(C); if (S.view === "analiz") renderAnaliz(C); if (S.view === "otelciro") renderOtelTab(); if (S.view === "alisveris") renderAlisveris(); if (S.view === "arac") renderArac(); renderTakip(); renderNotlar(); renderMenu(C); deck(); backSync();
   if (S.sheet && ["detail", "sal-month", "otel", "cal-day", "unit", "why"].includes(S.sheet.type)) renderSheet(C);
   setTimeout(hydrateCardPhotos, 0);
 }
@@ -2430,7 +2430,7 @@ function renderMenu(C) {
   const ntN = ntOpen().length, tkN = trackDue(C.T).length, n30 = S.tx.filter(t => t.date.slice(0, 7) === ym(C.T)).length;
   const L = [["hareket", "hareket", "Hareketler", n30 + " bu ay"], ["gelir", "fatura", "Gelir ve gider", S.recurring.length + " sabit kalem"], ["takip", "takip", "Takip", tkN ? tkN + " yaklaşan" : "Tarihli işler"], ["notlar", "not", "Notlar", ntN ? ntN + " açık" : "Not yok"], ["alisveris", "alisveris", "Alışveriş", "Liste ve fiyat"], ["arac", "arac", "Araç", "Yakıt ve bakım"], ["otelciro", "otel", S.hotel.name || "Otel", "Ciro ve alacak"]];
   const tile = (attr, img, t, s) => `<button class="mt" ${attr}><img src="gorsel/i-${img}.webp" alt=""><b>${esc(t)}</b><small>${esc(s)}</small></button>`;
-  el.innerHTML = `<div class="mgrid">${L.map(([v, i, t, s]) => tile(`data-act="go" data-view="${v}"`, i, t, s)).join("")}${tile('data-act="voice-set"', "ses", "Sesli asistan", "Adı: " + vset().name)}${tile('data-act="sec"', "guvenlik", "Güvenlik", "Şifre ve kilit")}</div>
+  el.innerHTML = `<div class="mgrid">${L.map(([v, i, t, s]) => tile(`data-act="go" data-view="${v}"`, i, t, s)).join("")}${tile('data-act="voice-set"', "ses", "Sesli asistan", "“" + vset().phrase + "”")}${tile('data-act="sec"', "guvenlik", "Güvenlik", "Şifre ve kilit")}</div>
     <div class="list"><button class="row" data-act="data"><div class="main"><span class="t">Veri ve yedek</span><span class="s">Yedek al, geri yükle, Gemini anahtarı</span></div></button><button class="row" data-act="memory"><div class="main"><span class="t">Asistanın öğrendikleri</span><span class="s">Öğrettiğiniz kurallar</span></div></button></div>`;
 }
 
@@ -3005,8 +3005,25 @@ function unsettle(res) { if (res.tx) removeTx(res.tx.id); else if (res.p) remove
 function bindFilter() { const f = $("#f-acc"); if (f) f.onchange = () => { S.filterAcc = f.value; render(); }; }
 
 // ---------- sheets ----------
-function openSheet(s) { S.sheet = s; S.armed = null; renderSheet(computeAll()); }
-function closeSheet() { S.sheet = null; $("#sheet-root").innerHTML = ""; }
+// ---------- telefonun geri hareketi: her açılan ekran geçmişe bir adım yazar, geri çekince yalnız o adım kapanır ----------
+const BK = {stack:[], d:(history.state && history.state.vip) || 0, wait:0, ready:false, t:0};
+const sheetKey = s => JSON.stringify(s);
+const bkLayers = () => (typeof VS !== "undefined" && VS.on ? 1 : 0) + (S.sheet ? 1 + BK.stack.length : 0) + (S.view === "ozet" ? 0 : SUBV[S.view] ? 2 : 1);
+function backSync() { if (!BK.ready || BK.t) return; BK.t = setTimeout(() => { BK.t = 0; if (BK.wait) return; const n = bkLayers();
+  if (n < BK.d) { BK.wait = 1; const k = BK.d - n; BK.d = n; history.go(-k); return; }
+  while (BK.d < n) history.pushState({vip:++BK.d}, ""); }, 20); }
+function backStep() {
+  if (VS.on) return vClose();
+  if (S.sheet) { const p = BK.stack.pop(); if (p) { S.sheet = p; S.armed = null; renderSheet(computeAll()); } else closeSheet(); return; }
+  if (S.view !== "ozet") goView(SUBV[S.view] ? "menu" : "ozet");
+}
+try { history.scrollRestoration = "manual"; } catch (e) {}
+window.addEventListener("popstate", e => { if (BK.wait) { BK.wait = 0; backSync(); return; } BK.d = (e.state && e.state.vip) || 0; for (let i = 0; i < 12 && bkLayers() > BK.d; i++) backStep(); backSync(); });
+document.addEventListener("click", () => { BK.ready = true; backSync(); }); // tarayıcı, dokunmadan yazılan adımları saymaz
+function openSheet(s) {
+  if (S.sheet && sheetKey(S.sheet) !== sheetKey(s)) { const i = BK.stack.findIndex(x => sheetKey(x) === sheetKey(s)); if (i >= 0) BK.stack.length = i; else BK.stack.push(S.sheet); }
+  S.sheet = s; S.armed = null; renderSheet(computeAll()); backSync(); }
+function closeSheet() { S.sheet = null; BK.stack = []; $("#sheet-root").innerHTML = ""; backSync(); }
 function renderSheet(C) {
   const root = $("#sheet-root"), s = S.sheet;
   if (!s) { root.innerHTML = ""; return; }
@@ -6032,12 +6049,15 @@ function micToggle() {
 // ---------- sesli sohbet: dinler, işler, yaptığını sesle anlatır, yeniden dinler ----------
 // Konuşma tanıma telefonun kendi hizmetidir (Chrome'da Google); uygulama kapalıyken ya da ekran kilitliyken çalışamaz.
 const LS_VOICE = "borc-defteri-ses", SR_ = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-function vset() { let o = {}; try { o = JSON.parse(localStorage.getItem(LS_VOICE) || "{}") || {}; } catch (e) {} return {name:"Defne", speak:true, wake:false, auto:false, ...o}; }
+function vset() { let o = {}; try { o = JSON.parse(localStorage.getItem(LS_VOICE) || "{}") || {}; } catch (e) {} return {phrase:"Yaz kızım", speak:true, wake:false, auto:false, ...o}; }
+// çağrı sözü cümlede nerede bitiyor: "yaz kızım" bitişik ya da ayrı yazılsa da bulunur; yoksa -1
+const vKey = s => norm(s).replace(/[^a-z0-9]/g, "");
+function vCallEnd(ws, only) { const k = vKey(vset().phrase); for (let i = 0; i < (only ? 1 : ws.length); i++) { let a = ""; for (let j = i; j < ws.length && a.length < k.length; j++) { a += vKey(ws[j]); if (a === k) return j + 1; } } return -1; }
 const vsave = p => { try { localStorage.setItem(LS_VOICE, JSON.stringify({...vset(), ...p})); } catch (e) {} };
 const VS = {on:false, state:"", r:null, quiet:0, wake:null, wakeT:0, bad:0};
 function vUI(state, text, who) {
   const b = $("#voice"); VS.state = state; if (!VS.on) return;
-  if (b.hidden || !b.firstChild) { b.hidden = false; b.innerHTML = `<button class="x" data-act="v-close" aria-label="Kapat">✕</button><div class="v-name">${esc(vset().name)}</div><button class="orb" data-act="v-orb" aria-label="Dinle ya da durdur"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="core"></i></button><div class="v-st" id="v-st" role="status"></div><div class="v-log" id="v-log"></div>`; }
+  if (b.hidden || !b.firstChild) { b.hidden = false; b.innerHTML = `<button class="x" data-act="v-close" aria-label="Kapat">✕</button><div class="v-name">VIP Asistan</div><button class="orb" data-act="v-orb" aria-label="Dinle ya da durdur"><i class="o1"></i><i class="o2"></i><i class="o3"></i><i class="core"></i></button><div class="v-st" id="v-st" role="status"></div><div class="v-log" id="v-log"></div>`; }
   b.dataset.st = state; $("#v-st").textContent = {dinle:"Dinliyorum", dusun:"Bakıyorum", konus:"Konuşuyorum", bekle:"Konuşmak için küreye dokunun"}[state] || "";
   if (text != null) { const l = $("#v-log"), last = l.lastElementChild; if (last && last.dataset.live && who === "ben") last.textContent = text; else l.insertAdjacentHTML("beforeend", `<p class="${who === "ben" ? "me" : ""}"${who === "ben" ? ' data-live="1"' : ""}>${esc(text)}</p>`); l.scrollTop = l.scrollHeight; }
   if (state !== "dinle") document.querySelectorAll("#v-log [data-live]").forEach(p => p.removeAttribute("data-live"));
@@ -6045,10 +6065,11 @@ function vUI(state, text, who) {
 function vOpen(first) {
   if (!SR_()) return toast("Bu tarayıcı sesle konuşmayı desteklemiyor. Chrome ile deneyin.");
   if (VS.on) return; wakeStop(); if (rec) { try { rec.abort(); } catch (e) {} }
-  VS.on = true; VS.quiet = 0; $("#voice").innerHTML = "";
-  if (first) { vUI("dusun", first, "ben"); vHandle(first); } else vSay("Buyurun, dinliyorum.", vListen);
+  VS.on = true; VS.quiet = 0; VS.pend = ""; VS.turn = 0; $("#voice").innerHTML = "";
+  backSync();
+  if (first) { vUI("dusun", first, "ben"); vHandle(first); } else vSay("Buyurun, yazıyorum.", vListen);
 }
-function vClose() { VS.on = false; try { if (VS.r) VS.r.abort(); } catch (e) {} VS.r = null; try { speechSynthesis.cancel(); } catch (e) {} const b = $("#voice"); b.hidden = true; b.innerHTML = ""; renderChat(); wakeStart(); }
+function vClose() { VS.on = false; try { if (VS.r) VS.r.abort(); } catch (e) {} VS.r = null; try { speechSynthesis.cancel(); } catch (e) {} const b = $("#voice"); b.hidden = true; b.innerHTML = ""; renderChat(); wakeStart(); backSync(); }
 function vTap() { if (VS.state === "konus") { VS.sayId = 0; try { speechSynthesis.cancel(); } catch (e) {} vListen(); } else if (VS.state === "dinle") { try { VS.r.stop(); } catch (e) {} } else if (VS.state === "bekle") { VS.quiet = 0; vListen(); } }
 function vListen() {
   if (!VS.on) return; const SR = SR_(), r = VS.r = new SR(); let fin = "", err = "";
@@ -6069,18 +6090,48 @@ function vChoice(n) { // açık seçenek varken söylenen sıra ya da ad
   const sc = m.choices.map(c => { const l = norm(c.label); return w.filter(x => x.length >= 3 && l.includes(x)).length; }), top = Math.max(...sc); return top > 0 && sc.filter(x => x === top).length === 1 ? sc.indexOf(top) : -1;
 }
 async function vHandle(raw) {
-  let t = raw.trim(); const nm = norm(vset().name), w = t.split(/\s+/); if (w.length && norm(w[0]).replace(/[^a-z]/g, "") === nm) t = w.slice(1).join(" ");
+  let t = raw.trim(); const w = t.split(/\s+/), ce = vCallEnd(w, true); if (ce > 0) t = w.slice(ce).join(" ");
   const n = norm(t).replace(/[.,!?]/g, "").trim(); vUI("dusun");
-  if (!n) return vSay("Efendim?", vListen);
-  if (/^(kapat|tamam kapat|bitti|bu kadar|gorusuruz|hoscakal|tesekkurler|tesekkur ederim|sag ol|yeter)$/.test(n)) return vSay("Rica ederim, görüşürüz.", vClose);
+  if (!n) return vSay("Buyurun, yazıyorum.", vListen);
+  if (/^(kapat|tamam kapat|bitti|bu kadar|gorusuruz|hoscakal|tesekkurler|tesekkur ederim|sag ol|yeter|tamam|tamam kizim|yeter kizim|hayir bu kadar)$/.test(n)) return vSay("Rica ederim, görüşürüz.", vClose);
   if (/^(geri al|bunu geri al|son islemi geri al|yanlis oldu geri al)$/.test(n)) { for (let i = S.chat.length - 1; i >= 0; i--) { const m = S.chat[i]; if (m.role === "bot" && m.applied && m.applied.length && !m.undone) { undoMsg(i); return vSay("Geri aldım. Doğrusunu söyleyin.", vListen); } } return vSay("Geri alınacak bir işlem yok.", vListen); }
-  const k = vChoice(n);
-  if (k >= 0) pickChoice(S.chat.length - 1, k); else await ask(t);
-  if (VS.on) vSay(vAnswer(), vListen);
+  if (/^(vazgec|vazgectim|bosver|iptal|bastan)$/.test(n)) { VS.pend = ""; VS.turn = 0; return vSay("Tamam, yazmadım. Baştan söyleyin.", vListen); }
+  // önceki söz anlaşılmadıysa: "not al" denirse olduğu gibi nota geçer, yoksa yanıt önceki sözle birleştirilir
+  if (VS.pend && /^(evet|not|not al|nota yaz|not olarak yaz|not olsun|evet not al|oldugu gibi yaz|yaz)$/.test(n)) {
+    const p = VS.pend; VS.pend = ""; VS.turn = 0; const done = applyActions([{op:"add_note", kind:"note", title:p.charAt(0).toLocaleUpperCase("tr") + p.slice(1)}], {byUser:true});
+    S.chat.push({role:"user", text:p}, {role:"bot", via:"local", applied:done, text:done.length ? "Not aldım." : "Bu not zaten var."}); chatSave(); renderChat();
+    return vSay((done.length ? "Not aldım: " : "Bu not zaten var: ") + p + ". Başka?", vListen);
+  }
+  if (VS.pend && w.length > 2) { const a2 = matchAccount(n); if (vQuery(n) || (a2 && parseAmount(n, a2) > 0)) { VS.pend = ""; VS.turn = 0; } } // kendi başına tam bir cümle: yarım kalan söz bırakılır
+  const q = VS.pend ? "" : vQuery(n); if (q) return vSay(q + " Başka?", vListen);
+  const k = vChoice(n); let said = t;
+  if (k >= 0) { said = S.chat[S.chat.length - 1].choices[k].label; pickChoice(S.chat.length - 1, k); VS.pend = ""; }
+  else { if (VS.pend) said = VS.pend + " " + t; await ask(said); }
+  if (!VS.on) return;
+  const m = [...S.chat].reverse().find(x => x.role === "bot") || {}, did = m.applied && m.applied.length && !m.undone, open = m.choices && m.picked == null;
+  if (did || open) { VS.pend = ""; VS.turn = 0; return vSay("“" + said + "” dediniz. " + vAnswer(), vListen); }
+  if (/anlayamad|tam anlay|ekleyip tekrar|yazar mısınız|hangi (hesap|kart)|işleyemedim|kaydetmedim|bulamadım|yeniden (gönder|söyle)/i.test(m.text || "")) {
+    if (++VS.turn > 2) { VS.pend = ""; VS.turn = 0; return vSay("Bunu çözemedim, hiçbir şey yazmadım. Kısa bir cümleyle baştan söyleyin.", vListen); }
+    VS.pend = said; return vSay("“" + said + "” dediniz ama tam anlayamadım. " + vAsk(said) + " Not olarak yazmamı isterseniz “not al” deyin, vazgeçtiyseniz “vazgeç”.", vListen);
+  }
+  VS.pend = ""; VS.turn = 0; vSay(vAnswer(), vListen);
 }
+// limit, borç, ekstre ve son ödeme soruları telefonda yanıtlanır; dışarı gitmez
+function vQuery(n) {
+  if (!/ne kadar|\bkac\b|nedir|ne zaman/.test(n) || !/limit|borc|ekstre|asgari|son odeme/.test(n)) return "";
+  const C = computeAll(), kl = S.accounts.filter(x => x.type === "kart" && bankAliases(x.bank).some(al => aliasHit(n, al))); let a = matchAccount(n);
+  if (/ekstre|asgari|son odeme/.test(n) && (!a || a.type !== "kart") && kl.length) { if (kl.length > 1) return kl.slice(0, 3).map(x => x.bank + " " + (x.name || "sonu " + x.last4) + ": ekstre borcu " + money0(C.by[x.id].stmt) + ", asgari " + money0(C.by[x.id].min) + ", son ödeme " + fmtD(C.by[x.id].due)).join(". ") + "."; a = kl[0]; }
+  if (!a) return /limit/.test(n) ? "Toplam kullanılabilir limitiniz " + money0(C.avail) + "." : /borc/.test(n) ? "Toplam borcunuz " + money0(C.debt) + "." : "";
+  const c = C.by[a.id], ad = a.bank + " " + (a.name || TYPE_LABEL[a.type]); if (a.type === "nakit") return "";
+  if (/limit/.test(n) && a.type !== "kredi") return ad + " için kullanılabilir limit " + money(c.avail) + ".";
+  if (a.type === "kart" && /ekstre|asgari|son odeme|ne zaman/.test(n)) return ad + " ekstre borcu " + money(c.stmt) + ", asgari " + money(c.min) + ", son ödeme " + fmtD(c.due) + ".";
+  return ad + " borcu " + money(Math.max(0, c.debt)) + ".";
+}
+// eksik olanı tek soruyla sorar
+function vAsk(t) { const s = norm(t), a = matchAccount(s), amt = parseAmount(s, a); return !a && amt > 0 ? "Hangi hesap ya da kart?" : a && !(amt > 0) ? accName(a).replace(/\s*••\d+/, "") + " için tutar ne kadar?" : "Ne yapmamı istediğinizi biraz daha açar mısınız?"; }
 function vAnswer() {
   const m = [...S.chat].reverse().find(x => x.role === "bot"); if (!m) return "Anlayamadım, yeniden söyler misiniz?";
-  let s = m.applied && m.applied.length && !m.undone ? "Şunu yaptım. " + vDone(m.applied) : m.text || "";
+  let s = m.applied && m.applied.length && !m.undone ? "Şunu yaptım: " + vDone(m.applied) + (m.choices && m.picked == null ? "" : " Başka?") : m.text || "";
   if (m.choices && m.picked == null) s += ". Seçenekler: " + m.choices.map((c, i) => ["bir", "iki", "üç", "dört"][i] + ", " + c.label).slice(0, 4).join("; ") + ". Hangisi?";
   return s;
 }
@@ -6091,21 +6142,21 @@ function vDone(l) {
   if (l.length > adds.length) { const d = [...document.querySelectorAll("#chat .msg.bot")].pop(), t = d ? [...d.querySelectorAll(".applied>div:not(.btns)")].map(x => [...x.children].map(y => y.textContent).join(": ")) : []; l.forEach((x, i) => { if (x.op !== "add" && t[i] && out.length < 5) out.push(t[i]); }); }
   return out.join(". ") + ".";
 }
-const vText = s => String(s).replace(/−|–\s*(?=₺|\d)/g, "eksi ").replace(/₺\s*([\d.]+)(?:,(\d{2}))?|([\d.]+)(?:,(\d{2}))?\s*(?:₺|TL\b)/g, (m, a, b, c, d) => { const k = +(b || d || 0); return (a || c).replace(/\./g, "") + " lira" + (k ? " " + k + " kuruş" : ""); }).replace(/-(?=\d+ lira)/g, "eksi ").replace(/••\s*(\d{4})/g, "sonu $1").replace(/\n+/g, ". ").replace(/[•·→“”"*]/g, ", ").replace(/\p{Extended_Pictographic}/gu, "").replace(/(?:\s*[.,]\s*){2,}/g, ". ").slice(0, 700);
+const vText = s => String(s).replace(/−|–\s*(?=₺|\d)/g, "eksi ").replace(/₺\s*(\d+(?:\.\d{3})*)(?:,(\d{2}))?|(\d+(?:\.\d{3})*)(?:,(\d{2}))?\s*(?:₺|TL\b)/g, (m, a, b, c, d) => { const k = +(b || d || 0); return (a || c).replace(/\./g, "") + " lira" + (k ? " " + k + " kuruş" : ""); }).replace(/-(?=\d+ lira)/g, "eksi ").replace(/••\s*(\d{4})/g, "sonu $1").replace(/\n+/g, ". ").replace(/[“”"*]/g, "").replace(/\s*[•·→]\s*/g, ", ").replace(/\p{Extended_Pictographic}/gu, "").replace(/(?:\s*[.,]\s*){2,}/g, ". ").slice(0, 700);
 function vSay(text, next) {
   vUI("konus", text); const id = VS.sayId = Date.now() + Math.random(), done = () => { if (VS.sayId !== id) return; VS.sayId = 0; if (VS.on && next) next(); };
   if (!vset().speak || !window.speechSynthesis) return setTimeout(done, Math.min(4000, 900 + text.length * 25));
   try { speechSynthesis.cancel(); const s = vText(text), u = new SpeechSynthesisUtterance(s), vs = speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang)); u.lang = "tr-TR"; const v = vs.find(v => v.localService) || vs[0]; if (v) u.voice = v; u.onend = u.onerror = done; VS.u = u; speechSynthesis.speak(u);
     setTimeout(() => { if (VS.sayId === id && !speechSynthesis.speaking) done(); }, 2500); setTimeout(done, 4000 + s.length * 110); } catch (e) { done(); }
 }
-// --- adıyla seslenme: yalnız uygulama ekrandayken
+// --- çağrı sözüyle seslenme: yalnız uygulama ekrandayken
 function wakeStop() { clearTimeout(VS.wakeT); const r = VS.wake; VS.wake = null; if (r) try { r.abort(); } catch (e) {} }
 function wakeStart() {
   clearTimeout(VS.wakeT); if (!vset().wake || VS.on || VS.wake || rec || document.hidden || SEC.locked || !SR_()) return;
-  const r = VS.wake = new (SR_())(), nm = norm(vset().name); r.lang = "tr-TR"; r.continuous = true; r.interimResults = true; let hit = "", ht = 0;
-  const open = () => { clearTimeout(ht); if (VS.wake !== r) return; wakeStop(); vOpen(hit.split(/\s+/).length > 1 ? hit : ""); };
-  r.onresult = e => { const x = e.results[e.results.length - 1], t = x[0].transcript.trim(), ws = t.split(/\s+/), i = ws.findIndex(w => norm(w).replace(/[^a-z]/g, "") === nm); if (i < 0) return; hit = ws.slice(i).join(" "); clearTimeout(ht); if (x.isFinal) open(); else ht = setTimeout(open, 1300); };
-  r.onerror = e => { if (/not-allowed|service/.test(e.error)) { vsave({wake:false}); toast("Mikrofon izni olmadığı için adıyla dinleme kapandı."); } else if (e.error !== "no-speech") VS.bad++; };
+  const r = VS.wake = new (SR_())(); r.lang = "tr-TR"; r.continuous = true; r.interimResults = true; let hit = "", ht = 0;
+  const open = () => { clearTimeout(ht); if (VS.wake !== r) return; wakeStop(); vOpen(hit); };
+  r.onresult = e => { const x = e.results[e.results.length - 1], t = x[0].transcript.trim(), ws = t.split(/\s+/), i = vCallEnd(ws); if (i < 0) return; hit = ws.slice(i).join(" "); clearTimeout(ht); if (x.isFinal) open(); else ht = setTimeout(open, 1300); };
+  r.onerror = e => { if (/not-allowed|service/.test(e.error)) { vsave({wake:false}); toast("Mikrofon izni olmadığı için çağrı sözü kapandı."); } else if (e.error !== "no-speech") VS.bad++; };
   r.onend = () => { if (VS.wake !== r) return; VS.wake = null; VS.wakeT = setTimeout(wakeStart, Math.min(30000, 500 + VS.bad * 2000)); };
   try { r.start(); } catch (e) { VS.wake = null; }
 }
@@ -6113,11 +6164,11 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { wak
 function voiceBoot() { const q = /[?&]dinle/.test(location.search); if (q) try { history.replaceState(null, "", location.pathname); } catch (e) {} if (q || vset().auto) setTimeout(() => vOpen(), 500); else wakeStart(); }
 function voiceSetHTML() {
   const v = vset(), ck = (id, on, t, s) => `<label class="check"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span><b>${t}</b><br><small class="note">${s}</small></span></label>`;
-  return `<div class="sheet-h"><h2>Sesli asistan</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div><form class="f" id="vs-f">${fld("vs-n", "Asistanın adı", v.name, 'maxlength="20" autocomplete="off"', "Tek kelime, kolay anlaşılan bir ad seçin")}
-    ${ck("vs-w", v.wake, "Adıyla seslenince dinlesin", "Uygulama ekranda açıkken çalışır. Mikrofon bu sırada sürekli açık kalır, pil harcar.")}${ck("vs-a", v.auto, "Uygulama açılınca dinlemeye başlasın", "“Hey Google, VIP Asistan'ı aç” dediğinizde doğrudan konuşabilirsiniz.")}${ck("vs-s", v.speak, "Yanıtları sesli söylesin", "Kapalıyken yalnız ekrana yazar.")}
+  return `<div class="sheet-h"><h2>Sesli asistan</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div><form class="f" id="vs-f">${fld("vs-n", "Çağrı sözü", v.phrase, 'maxlength="30" autocomplete="off"', "Örnek: “Yaz kızım, Garanti kartla 450 lira market”")}
+    ${ck("vs-w", v.wake, "Çağrı sözünü duyunca dinlesin", "Uygulama ekranda açıkken çalışır. Mikrofon bu sırada sürekli açık kalır, pil harcar.")}${ck("vs-a", v.auto, "Uygulama açılınca dinlemeye başlasın", "“Hey Google, VIP Asistan'ı aç” dediğinizde doğrudan konuşabilirsiniz.")}${ck("vs-s", v.speak, "Yanıtları sesli söylesin", "Kapalıyken yalnız ekrana yazar.")}
     <p class="note">Telefon kilitliyken ya da uygulama kapalıyken dinleyemez; Android bunu web uygulamalarına izin vermez. Söyledikleriniz yazıya çevrilmek için telefonun konuşma tanıma hizmetine (Chrome'da Google) gider.</p><div class="btns"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="talk">Şimdi konuş</button></div></form>`;
 }
-function bindVoiceSet() { $("#vs-f").onsubmit = e => { e.preventDefault(); const n = $("#vs-n").value.trim().split(/\s+/)[0]; if (norm(n).replace(/[^a-z]/g, "").length < 3) return toast("Ad en az 3 harf olsun."); wakeStop(); vsave({name:n, wake:$("#vs-w").checked, auto:$("#vs-a").checked, speak:$("#vs-s").checked}); closeSheet(); render(); wakeStart(); toast("Asistanın adı: " + n); }; }
+function bindVoiceSet() { $("#vs-f").onsubmit = e => { e.preventDefault(); const n = $("#vs-n").value.trim().replace(/\s+/g, " "); if (vKey(n).length < 5) return toast("Çağrı sözü en az 5 harf olsun; kısa söz yanlış açılır."); wakeStop(); vsave({phrase:n, wake:$("#vs-w").checked, auto:$("#vs-a").checked, speak:$("#vs-s").checked}); closeSheet(); render(); wakeStart(); toast("Çağrı sözü: " + n); }; }
 
 // çevrimdışı sıra: internet yokken gelen fiş/dekont/ekstre ve anlaşılamayan mesajlar saklanır, bağlantı gelince otomatik işlenir
 const QK = "borc-defteri-queue";
@@ -6965,7 +7016,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272009";
+const APP_VER = "202612272033";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
