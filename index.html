@@ -6170,6 +6170,7 @@ function vNum2(t) {
     const m = ek(i); if (m) { out.push(String(NW1[m[1]] || NW10[m[1]] || 0), m[2]); continue; }
     if (!num(n[i])) { out.push(w[i]); continue; }
     let j = i; while (j < w.length && num(n[j])) j++; const run = n.slice(i, j), after = n[j] || "", before = n[i - 1] || "";
+    if (/^(bin|milyon)$/.test(run[0]) && /^\d+(?:[.,]\d+)*$/.test(w[i - 1] || "")) { let v = parseFloat(w[i - 1].replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")) * (run[0] === "bin" ? 1000 : 1e6), q = 0; for (const x of run.slice(1)) { if (x === "bin") { q = (q || 1) * 1000; v += q; q = 0; } else if (x === "yuz") q = (q || 1) * 100; else q += NW1[x] || NW10[x] || 0; } out[out.length - 1] = String(Math.round((v + q) * 100) / 100).replace(".", ","); i = j - 1; continue; }
     if (run.length === 1 && /^(bir|on|yuz|alti|bin)$/.test(run[0]) && !/^(lira|tl|kurus|taksit|gun|ay|adet|tane|kilo|litre|bucuk)/.test(after) && !/^(saat|ayin)$/.test(before)) { out.push(w[i]); continue; }
     if (run.length >= 3 && run.every(x => x in NW1)) { out.push(run.map(x => NW1[x]).join("")); i = j - 1; continue; } // kart hanesi tek tek
     const vals = []; let tot = 0, cur = 0, st = 9; // st: sıradaki en büyük basamak
@@ -6545,7 +6546,9 @@ function parseAmount(s, acc) {
     const rest = x.replace(nm, " "); if (/\d/.test(rest)) x = rest;
   }
   if (acc && acc.last4) x = x.replace(new RegExp("\\b" + acc.last4 + "\\b", "g"), " ");
-  const m = x.match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?!\d)\s*(bin|milyon)?/);
+  const PR = "(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)(?!\\d)\\s*(bin|milyon)?", pm = x.match(new RegExp(PR + "\\s*(?:tl|lira|₺)"));
+  if (!pm) x = x.replace(/\b\d+(?:[.,]\d+)?\s*(?:kilo|kg|gram|gr|litre|lt|adet|tane|paket|kutu|koli|metre|kisi|kisilik|porsiyon|sise|km|kwh|numara|beden)\b\w*/g, " ");
+  const m = pm || x.match(new RegExp(PR));
   if (m) { let v = parseTRNumber(m[1]); if (m[2] === "bin") v *= 1000; if (m[2] === "milyon") v *= 1e6; return v; }
   if (/(^|\s)bin\s*(tl|lira)/.test(x)) return 1000;
   return NaN;
@@ -7180,7 +7183,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612272237";
+const APP_VER = "202612272300";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
