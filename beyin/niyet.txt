@@ -105,3 +105,27 @@ karsilastir: ZAMAN iyi miyim kötü müyüm|ZAMAN daha mı kötüyüm|geçen ay 
 yapabilir: sen neler biliyorsun|sen ne bilirsin|ne iş yaparsın sen|sana ne sorsam bilirsin
 bilgi: dönüm kaç metre|kaç metre eder|SAYI liralık şeyi yüzde SAYI karla satarsam|SAYI işçi SAYI günde bitirirse|iki şehir arası|yeni yıla kaç gün|ne kadar sürer|kaç litre yakar
 kayit: KART SAYI lira harcadık|KONU SAYI verdik|SAYI lira bayıldım|KART karttan SAYI gitti|SAYI liraya anlaştım verdim
+# dördüncü ders
+limit: KART daha ne kadar kaldırır|KART kartımı kullanabilir miyim hâlâ|KART kart geçerli mi hâlâ limit olarak|KART çalışır mı alışverişte|KART kartım kaldırır mı biraz daha
+limit_hepsi: kartlarla toplam kaç lira harcayabilirim|kaç para harcayabilirim daha|en çok limiti olan kartım hangisi|limiti bol kart hangisi|hangi kartın limiti yüksek
+borc_dagit: SAYI lirayı bankalara pay et|SAYI lirayı kartlara böl|SAYI lirayı borçlara paylaştır|SAYI ile hangi borçları kapatayım
+tasarruf: paramı nasıl yönetmeliyim|parayı nasıl idare edeyim|bütçemi nasıl yapayım|bütçe yapmama yardım et|para yönetimi nasıl olmalı
+harcama_encok: ZAMAN KONU başka neye harcadım|başka nerelere para vermişim
+harcama_buyuk: en pahalı aldığım şey neydi|en pahalı alışverişim|en çok para verdiğim şey|bir defada en çok ne ödedim
+plan: annemi arayacak mıydım|bugün saat SAYI ne yapacaktım|ZAMAN kaçta nerede olacaktım
+durum: araba almak istiyorum param yeter mi|para durumum elverir mi|büyük bir şey alsam kaldırır mıyım
+nakit_akis: ZAMAN para artırabilir miyim|ZAMAN elimde para kalır mı|bu gidişle ay sonu ne olur
+# beşinci ders
+limit: KART SAYI lira harcasam aşar mıyım|KART aşar mı SAYI lira|KART limitini geçer miyim
+limit_hepsi: kartların boş yerlerini tek tek say|kartlardaki boşlukları söyle|hangi karttan çekeyim SAYI lirayı|kartlarda ne kadar yer var tek tek
+son_odeme: KART en son hangi güne kadar bekler
+kredi_taksit: KART taksidi ayın kaçında|taksitim ayın kaçında|KART taksiti hangi gün
+harcama: dışarıda yemeye ne kadar veriyorum|KONU ne kadar veriyorum|KONU her ay ne gidiyor|KONU ne kadar tutuyor
+harcama_son: son SAYI harcamamı söyle|son SAYI kaydı göster|son SAYI alışverişim|en son SAYI işlem
+odeme: internet parası ne kadar|elektrik parası ne kadar|kirası ne kadar|vadesi yaklaşan ödeme|ay sonuna kadar çıkacak para
+faiz: faize ayda kaç lira veriyoruz|her ay faize kaç lira|faize ayda ne gidiyor|ayda ödediğim faiz
+takip: poliçe işi ne oldu|şu iş ne oldu|takip ettiğim iş ne oldu|işin sonucu ne oldu
+borc_sira: borçlarımı bitirmek için plan yap|borç bitirme planı|borç planı çıkar|borçları ödeme planı yap|borçtan kurtulma planı
+tasarruf: ekonomi yapmam lazım|ekonomi yapalım|tutumlu olmam lazım|kemerleri sıkmam lazım|maaşım yetmiyor|gelirim yetmiyor ne yapayım
+durum: bütün hesaplarımı özetle|hesaplarımı özetle|bana özet geç|özet çıkar|genel özet|para özetim|hepsini toparla anlat
+sohbet: çok sağ ol kızım|eline sağlık|allah razı olsun|canım kızım
