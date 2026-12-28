@@ -1,0 +1,5 @@
+Bilgi dosyalarının kaynakları (kişisel veri içermez)
+- sozluk.bin, kelime.bin: Vikisözlük (tr.wiktionary.org), CC BY-SA 4.0; kaikki.org / wiktextract dökümünden işlendi, kısaltıldı.
+- kelime.bin sıklık sırası: hermitdave/FrequencyWords (OpenSubtitles 2018), CC BY-SA 4.0.
+- yer.json iller ve ilçeler: turkiyeapi.dev (MIT). Ülkeler: mledoze/countries (ODbL 1.0).
+Bu veri dosyaları aynı lisanslarla paylaşılabilir.
