@@ -6563,6 +6563,7 @@ function borcPlan(ay) { // bütün kart ve ek hesap borçları, ayda sabit tutar
   return "Kart ve ek hesap borçlarınız " + dTL(top) + ". Ayda " + dTL(ay) + " öder, yeni harcama yapmazsanız yaklaşık " + n + " ayda (" + ymLabel(ym(addMonths(today(), n))) + ") biter. Toplam faiz yaklaşık " + dTL(f) + ". Hesap, faizi en yüksek borçtan başlandığını varsayar; kredi taksitleri ayrı."; }
 /* Yanlış hesaba ya da yanlış tutarla yazılabilen sözler: burada yakalanır, emin olunmayan bilgi sorulur. */
 function gunlukKayit(text, n, s, T, soru, W, R) {
+  const tut2 = q => { const m = q.match(/(\d[\d.,]*)( bin)? ?(?:lira|tl)/); return m ? parseTRNumber(m[1]) * (m[2] ? 1000 : 1) : 0; };
   let m; const say = (a, b) => parseTRNumber(a) * (b ? 1000 : 1), a = matchAccount(s), kasa = S.accounts.find(x => x.type === "nakit"), bugun = iso(T);
   if (zEk.fat && Date.now() - zEk.fat.at < 18e4) { const d = faturaGun(text); if (d && W.length <= 5 && !/\d ?(lira|tl)/.test(s)) { const f = zEk.fat; zEk.fat = null; return R(f.ad + " kaydedildi: " + money(f.v) + ", son ödeme " + fmtDY(parseISO(d)) + ".", [{op:"add_bill", name:f.ad, amount:f.v, due:d}]); } if (/^(bosver|vazgec\w*|hayir|iptal)$/.test(n)) zEk.fat = null; }
   // fatura geldi: ödenmiş değil, ödenecek
@@ -6586,6 +6587,13 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   // "geçen ay elektriğe ne ödedim", "yakıt harcamam geçen aya göre nasıl"
   if (soru && (m = n.match(/\b(elektrik|elektrige|suya|su faturas\w*|dogalgaz\w*|internet\w*|telefon\w*|aidat\w*|kiraya|kira)\b.*\bne (kadar )?(odedim|odemisim|verdim)/))) { const k = {elektrige:"elektrik", suya:"su ", kiraya:"kira"}[m[1]] || m[1].slice(0, 6), per = /gecen ay/.test(n) ? prevYm(ym(T)) : /bu ay/.test(n) ? ym(T) : "", L = S.tx.filter(t => EXP_KINDS.has(t.kind) && !t.adj && (plainT(t.desc || "") + " ").includes(k) && (!per || t.date.slice(0, 7) === per)).sort(byDate).reverse(); return R((per ? ymLabel(per) + " " : "") + k.trim() + " için " + (L.length ? money(r2(L.reduce((q, t) => q + t.amount, 0))) + " ödediniz (" + L.length + " kayıt)." : "ödeme kaydı yok.")); }
   if (/gecen aya gore|gecen ayla/.test(n) && Z_KATAD(n.replace(/\b(bu|gecen|ay\w*|gore|harcama\w*|nasil)\b/g, " "))) { const kat = Z_KATAD(n.replace(/\b(bu|gecen|ay\w*|gore|harcama\w*|nasil)\b/g, " ")), v = per => Object.fromEntries(analyze(per).cats)[kat] || 0, b = v(ym(T)), o = v(prevYm(ym(T))); return R(kat + ": bu ay " + money(b) + ", geçen ay " + money(o) + ", fark " + (b >= o ? "+" : "−") + money(Math.abs(b - o)) + "."); }
+  // fiilsiz öğün kaydı, aylık üyelik, çift çekim
+  if (!soru && a && (m = s.match(/^((?:aksam|ogle|sabah) yemegi|kahvalti) (\d[\d.,]*)( bin)?(?: lira| tl)?(?: \S+){1,2}$/))) { const kind = {kart:"harcama", kmh:"cekim", nakit:"gider"}[a.type], ad = baslik(text.trim().split(/\s+\d/)[0]); if (kind) return R("Kaydettim: " + money(say(m[2], m[3])) + ", " + ad + ", " + kisa(a) + ".", [{op:"add", accountId:a.id, kind, amount:say(m[2], m[3]), date:parseDate(n), installments:1, desc:ad, category:"Yeme-içme"}]); }
+  if (!soru && /\b(uyelig\w*|abonelig\w*)\b/.test(n) && /\baylik\b/.test(n) && !/odedim|iptal|yatirdim/.test(n) && (m = s.match(/(\d[\d.,]*)( bin)?(?: lira| tl)?/))) { const ad = sabitAd(text); return R(ad + " aylık sabit gider olarak eklendi: " + money(say(m[1], m[2])) + ".", [{op:"add_recurring", kind:"gider", name:ad, amount:say(m[1], m[2]), day:T.getDate(), startMonth:ym(T), months:null, accountId:a ? a.id : null}]); }
+  if (/(iki|2) (kere|kez|defa) (cekilmis|cekildi|cekmis|alinmis|yazilmis)/.test(n)) { const v = tut2(s), L = S.tx.filter(t => (!v || Math.abs(t.amount - v) < .01) && !t.adj && !t.transferId).sort(byDate).reverse(), c = L.find((t, i) => L.some((u, j) => j !== i && u.amount === t.amount && u.accountId === t.accountId && u.date === t.date)); return R(c ? "Kayıtlarda aynı gün iki kez görünen işlem var: " + zTxAd(c) + ". Fazla olanı silmek için “son kaydı sil” diyebilirsiniz. Bankadan iki kez çekildiyse bankayı arayın." : "Kayıtlarda çift işlem görmüyorum, bir şey yazmadım. Banka iki kez çektiyse itiraz için bankanızı arayın."); }
+  // randevu, buluşma, kargo
+  if (!soru && !a && !/lira|\btl\b|hatirlat/.test(n) && /\b(bulusma|bulusacagiz|kargo|misafir|toplanti)\b/.test(n) && /\b(bugun|yarin|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|sabah|ogle\w*|aksam|saat)\b/.test(n) && !/iptal|ertele|sil/.test(n)) { const b = localNote(text.replace(/\s*unutma(?:yalım)?$/iu, "") + " hatırlat"); if (b && b.actions && b.actions.length) return R(b.reply, b.actions); }
+  if (/^(toplanti|randevu|bulusma|gorusme)\w* iptal (ettiler|edildi|oldu)$/.test(n) && !ekNot(n.slice(0, 6)).length) return R("Kayıtlı bir " + n.split(" ")[0].replace(/(yi|yu|i|u)$/, "") + " bulamadım, bir şey silmedim.");
   // kasa sayımı: bakiyeyi eşitler, harcama değildir
   if (!soru && kasa && (m = s.match(/^kasa(?:yi|da)? say(?:dim|imi)? (\d[\d.,]*)( bin)?(?: lira| tl)?(?: (?:cikti|var))?$/) || s.match(/^kasa(?:da)? sayim\w* (\d[\d.,]*)( bin)?/))) return R("Kasayı " + money(say(m[1], m[2])) + " olarak eşitledim.", [{op:"reconcile", accountId:kasa.id, balance:say(m[1], m[2])}]);
   // "dün 100 bugün 150 lira market": iki ayrı gün
@@ -8637,7 +8645,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612281825";
+const APP_VER = "202612282029";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
