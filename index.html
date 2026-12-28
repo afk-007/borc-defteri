@@ -6683,7 +6683,7 @@ function belgeSoz(text, n, s, soru, R) {
     if (pr) { const cons = parseTRNumber(m[1]), price = parseTRNumber(pr[1]), dahil = /(vergi|kdv)\w* dahil/.test(n), c = elecCalc({cons, price}), top = r2(dahil ? cons * price : c.total), k = AYLAR_TR.findIndex(a => new RegExp("\\b" + a).test(n)), T = today(), per = k >= 0 ? ym(new Date(T.getFullYear() - (k > T.getMonth() ? 1 : 0), k, 1)) : prevMonthYm(), e = (S.hotel.elec || {})[per] || {}, ana = +e.cons > 0 && +e.price > 0 ? elecCalc(e) : null;
       const dokum = dahil ? nf0.format(cons) + " kWh × " + nfP.format(price) + " = " + money(top) + " (vergiler dahil)." : nf0.format(cons) + " kWh × " + nfP.format(price) + " = " + money(r2(c.raw)) + ", ETV %5 " + money(r2(c.etv)) + ", KDV %20 " + money(r2(c.kdv)) + ", toplam " + money(top) + ".";
       if (/sadece hesapla|kaydetme|ekleme\b|kac (eder|tutar) sadece/.test(n)) return R("ZES: " + dokum);
-      return R("ZES: " + dokum + " " + ymLabel(per) + " dönemine yazdım" + (ana ? "; otelin elektrik payı " + money(r2(ana.total - top)) + " oldu." : "; ana elektrik faturası girilince otelin payından düşülür.") + " Kiradan düşülmesini istiyorsanız söyleyin, o hesabı ayrıca soracağım.", [{op:"zes_bill", period:per, amount:top}]); }
+      return R("ZES: " + dokum + " " + ymLabel(per) + " dönemine yazdım" + (ana ? "; otelin elektrik payı " + money(r2(ana.total - top)) + " oldu." : "; ana elektrik faturası girilince otelin payından düşülür.") + "", [{op:"zes_bill", period:per, amount:top}]); }
     if (!/\d ?(lira|tl)/.test(s)) return R("Birim fiyatı da söyleyin. Örnek: “ZES 1234 kWh, birim fiyat 6,22 hesapla”."); }
   if (!soru && /\bceza\w*/.test(n) && /trafik|radar|hiz|park|plaka|eds|\bceza (geldi|yedim|yazildi)/.test(n) && !/odedim|yatirdim|kapattim/.test(n) && (m = s.match(/(\d[\d.,]*)( bin)? ?(?:lira|tl)/) || s.match(/ceza\w* (\d[\d.,]{2,})( bin)?/))) { const tb = text.match(/tebli[gğ]\p{L}*\s*(?:tarihi)?\s*(.+)$/iu), d = tb ? blgTarih(tb[1]) : "", pl = (text.match(/\b(\d{2}\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4})\b/) || [])[1] || ""; const k = cezaKaydi(say(m[1], m[2]), d || iso(today()), pl, !d); return R(k.reply, k.actions); }
   if (/\bceza\w* .*(indirim\w*|ne zaman|kac gun)|indirim\w* .*ceza/.test(n) && soru) { const L = (S.bills || []).filter(b => !b.paid && b.indirim); return R(L.length ? L.map(b => b.name + ": " + money(b.amount) + ", " + fmtDY(parseISO(b.indirim.son)) + " gününe kadar " + money(b.indirim.tutar)).join("\n") : "Trafik cezasında tebliğden itibaren bir ay içinde ödenirse yüzde 25 indirim uygulanır. Kayıtlı açık cezanız yok."); }
@@ -8616,7 +8616,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612281750";
+const APP_VER = "202612281803";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
