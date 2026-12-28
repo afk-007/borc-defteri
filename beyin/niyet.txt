@@ -129,3 +129,8 @@ borc_sira: borçlarımı bitirmek için plan yap|borç bitirme planı|borç plan
 tasarruf: ekonomi yapmam lazım|ekonomi yapalım|tutumlu olmam lazım|kemerleri sıkmam lazım|maaşım yetmiyor|gelirim yetmiyor ne yapayım
 durum: bütün hesaplarımı özetle|hesaplarımı özetle|bana özet geç|özet çıkar|genel özet|para özetim|hepsini toparla anlat
 sohbet: çok sağ ol kızım|eline sağlık|allah razı olsun|canım kızım
+# altıncı ders
+borc: KART ne kadar içerideyim|KART hesapta ne kadar eksideyim|KART borcu bitti mi|KART kaç para içerdeyim
+harcama: ayın başından beri ne kadar gitti|ZAMAN başından beri giden|yılbaşından beri ne harcadım
+harcama_son: son hareketlerim|son hareketleri göster|KART son hareketleri
+borc_sira: altın mı alsam borç mu kapatsam|borcu mu kapatsam biriktirsem mi
