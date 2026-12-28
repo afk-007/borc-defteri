@@ -2449,10 +2449,10 @@ document.addEventListener("pointerout", e => { const el = e.target.closest && e.
 window.addEventListener("resize", () => deck());
 
 // ---------- Android uygulaması: kilitliyken dinleme yalnız onda çalışır ----------
-const APK_V = 4, APK_URL = "android/VIP-Asistan.apk";
+const APK_V = 5, APK_URL = "android/VIP-Asistan.apk";
 const apkNeed = () => NAT ? (typeof NAT.version === "function" ? NAT.version() : 0) < APK_V : /Android/i.test(navigator.userAgent) && !window.claude;
 function apkHTML() {
-  const li = NAT ? ["Önce Menü → <b>Veri ve yedek</b>'ten bir yedek alın.", "<b>İndir</b>'e basın, inen dosyayı açıp güncelleyin. Kayıtlarınız yerinde kalır.", "Bu sürümde sözleriniz telefonun içinde yazıya çevrilir; güncelleyene kadar Google'ın tanıması kullanılır."] : ["Aşağıdan yedek alın. Yeni uygulama bu kayıtları kendiliğinden göremez.", "<b>İndir</b>'e basın, inen <b>VIP-Asistan.apk</b> dosyasını açın.", "Telefon sorarsa Chrome için “Bu kaynaktan izin ver”i açın. “Otomatik Engelleyici” durdurursa Ayarlar → Güvenlik ve gizlilik'ten kapatın, kurulum bitince yeniden açın.", "Yeni uygulamayı açın, şifre belirleyin, Menü → <b>Veri ve yedek</b>'ten yedeği yükleyin.", "Menü → <b>Sesli asistan</b> → <b>Çağrı sözünü duyunca dinlesin</b> → <b>Kaydet</b>. Sorulan izinleri verin.", "Kayıtlar tamsa bundan sonra yalnız yeni uygulamayı kullanın; ikisi birbirini güncellemez."];
+  const li = NAT ? ["Önce Menü → <b>Veri ve yedek</b>'ten bir yedek alın.", "<b>İndir</b>'e basın, inen dosyayı açıp güncelleyin. Kayıtlarınız yerinde kalır.", "Bu sürümde saatli hatırlatmalar uygulama kapalıyken de bildirim verir. Tam dakikasında çalması için telefonun Ayarlar → Uygulamalar → Özel erişim → Alarmlar ve hatırlatıcılar bölümünden izin verin."] : ["Aşağıdan yedek alın. Yeni uygulama bu kayıtları kendiliğinden göremez.", "<b>İndir</b>'e basın, inen <b>VIP-Asistan.apk</b> dosyasını açın.", "Telefon sorarsa Chrome için “Bu kaynaktan izin ver”i açın. “Otomatik Engelleyici” durdurursa Ayarlar → Güvenlik ve gizlilik'ten kapatın, kurulum bitince yeniden açın.", "Yeni uygulamayı açın, şifre belirleyin, Menü → <b>Veri ve yedek</b>'ten yedeği yükleyin.", "Menü → <b>Sesli asistan</b> → <b>Çağrı sözünü duyunca dinlesin</b> → <b>Kaydet</b>. Sorulan izinleri verin.", "Kayıtlar tamsa bundan sonra yalnız yeni uygulamayı kullanın; ikisi birbirini güncellemez."];
   return `<div class="sheet-h"><h2>${NAT ? "Uygulamayı güncelle" : "Kilitliyken dinleyen uygulama"}</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>
     ${NAT ? "" : `<p class="note">Telefon kilitliyken “${esc(vset().phrase)}” demek için bu uygulama bir kez kurulur. Deneme sürümüdür.</p>`}<ol class="apk-l">${li.map(x => `<li>${x}</li>`).join("")}</ol>
     <div class="btns">${NAT ? "" : `<button class="btn" data-act="data">1. Yedek al</button>`}<a class="btn pri" style="text-align:center;text-decoration:none" href="${APK_URL}?v=${APK_V}" ${NAT ? "" : "download"}>${NAT ? "" : "2. "}İndir</a></div>`;
@@ -8207,7 +8207,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612281259";
+const APP_VER = "202612281316";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
