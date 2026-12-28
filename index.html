@@ -7194,7 +7194,7 @@ function vPlan(n) {
   if (tkp.length) out.push("Takip edilecekler: " + cut(tkp, 4));
   if (od.length) out.push("Ödeme günü gelenler: " + cut(od.map(u => upTitle(u) + (hafta ? ", " + fmtD(u.date) : "")), 4));
   if (bos.length) out.push((out.length ? "Ayrıca bekleyen " : ad + " için tarihli iş yok, ama bekleyen ") + bos.length + " iş var: " + cut(bos.map(x => x.title + (x.date ? ", " + fmtD(parseISO(x.date)) : "")), 3));
-  return out.length ? out.join(". ") + "." : ad + " için kayıtlı bir iş, takip ya da ödeme yok.";
+  return out.length ? (out[0].includes(ad) ? "" : ad + " için: ") + out.join(". ") + "." : ad + " için kayıtlı bir iş, takip ya da ödeme yok.";
 }
 function vInfo(n) {
   if (!/\b(sil|ekle|kaydet|not al|hatirlat)\b/.test(n) && (/\bplan(im|imiz|lar|larim|larimiz)?\b|gundem|program(im|imiz)\b/.test(n) || /yapilmasi gereken|yapmam gereken|yapmamiz gereken|yapacag|yapilacak(?!larim)|ne yapmaliy|yapmam (lazim|gerek|icap)|yapmamiz (lazim|gerek)|yapmam sart|\bislerim|\bisim var|takip edilecek|takip etmem|neler var|\bne var\b/.test(n) && /\bne\b|neler|nedir|var|soyle|hangi|oku/.test(n))) return vPlan(n);
@@ -8652,7 +8652,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612282129";
+const APP_VER = "202612282229";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
