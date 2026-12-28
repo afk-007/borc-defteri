@@ -1631,7 +1631,7 @@ function gunBul(s) { // s: norm metin → {date, raw, approx, ad}
   if ((m = s.match(/\bbabalar gunu\w*/))) return ok(ileri(y => nth(y, 5, 0, 3)), m, "Babalar Günü");
   for (const [re, ay, g] of OZEL_GUN) if ((m = s.match(new RegExp("\\b(?:" + re + ")\\w*")))) return ok(ileri(y => new Date(y, ay - 1, g)), m, m[0]);
   if ((m = s.match(/\b(?:obur gun|yarindan sonra(?:ki gun)?|ertesi gun)\w*/))) return ok(addDays(T, 2), m);
-  if ((m = s.match(/\b(?:(haftaya|gelecek hafta|onumuzdeki hafta|bu hafta|onumuzdeki|gelecek|bu)\s+)?(pazartesi|sali|carsamba|persembe|cumartesi|cuma|pazar)(?:\s+gunu?\w*|ye|yi|den|dan|de|da|a|e)?(?![a-z])/)) && (m[2] !== "pazar" || m[1] || /gun/.test(m[0]))) {
+  if ((m = s.match(/\b(?:(haftaya|gelecek hafta|onumuzdeki hafta|bu hafta|onumuzdeki|gelecek|bu)\s+)?(pazartesi|sali|carsamba|persembe|cumartesi|cuma|pazar)(?:\s+gunu?\w*|ya|yi|ye|yi|den|dan|de|da|a|e)?(?![a-z])/)) && (m[2] !== "pazar" || m[1] || /gun/.test(m[0]))) {
     let k = (GUN_AD.indexOf(m[2]) - T.getDay() + 7) % 7; if (/haftaya|gelecek hafta|onumuzdeki hafta/.test(m[1] || "")) k = ((GUN_AD.indexOf(m[2]) + 6) % 7) - ((T.getDay() + 6) % 7) + 7; else if (!k && m[1] !== "bu") k = 7; return ok(addDays(T, k), m); }
   if ((m = s.match(/\b(haftaya|gelecek hafta|onumuzdeki hafta) bugun\w*|\bhaftaya\b|\b(?:gelecek|onumuzdeki) hafta\b/))) return ok(addDays(T, 7), m, "", !/bugun/.test(m[0]));
   if ((m = s.match(/\bhafta sonu\w*/))) return ok(addDays(T, (6 - T.getDay() + 7) % 7), m);
@@ -1878,7 +1878,8 @@ function localNote(text) {
     const komut = x => /^(sunlari |bunlari )?(not\w*|yapilacak\w*|listeye)\s*(al|ekle|yaz|kaydet)?\w*:?$/.test(norm(x)), it = satir.filter(x => !komut(x)).map(x => ntParts(x)).filter(p => p.title);
     if (it.length > 1) { const k = todo || !askedNote || it.some(p => p.date) ? "todo" : "note"; return {reply:it.length + " kayıt " + NT_KIND[k] + " bölümüne eklendi:\n" + it.map(p => "• " + ntLine(p)).join("\n"), actions:it.map(p => ({op:"add_note", kind:k, ...p}))}; }
   }
-  const p = ntParts(text);
+  const p = ntParts(text.replace(/[\s,]*(?:sakın |sakin )?(?:unutma(?:yalım|yayım|yalim|yayim)?|haberin olsun|aklında olsun|aklinda olsun)[.!\s]*$/iu, ""));
+  if (p.place && /^(bir )?is(im|imiz)?( var)?$/.test(norm(p.title || ""))) p.title = p.place.split(" (")[0] + " işi";
   if (!p.title) return {reply:"Neyi not alayım? Örnek: “Ankara'da 20.05.2027 saat 13.00 proje toplantısı var, not al, bir gün önce hatırlat”.", actions:[]};
   if (follow || todo) p.title = p.title.replace(/([ıiuü])n[ıiuü]$/u, "$1").replace(/([aeıioöuü])y[ıiuü]$/u, "$1");
   const kind = follow ? "follow" : todo || event || gelecek || p.date || animsa || /yapil|yapacag|yapmam|yapmamiz|(?:[iu]lacak|[iu]lecek|nacak|necek|acagi[mz]|ecegi[mz])\b|\blazim\b|\bgerek/.test(s) ? "todo" : "note";
@@ -6229,7 +6230,7 @@ function zEdit(text) {
   if ((m = ham.match(/^(?:bana |programa |uygulamaya |menüye |menuye )*(?:yeni )?(?:bir )?(.+?)\s+(?:listesi|bölümü|bolumu|sayfası|sayfasi|sekmesi|defteri)\s+(?:oluştur|olustur|ekle|aç|ac|yap|kur|hazırla|hazirla)(?:\s*(?:ar mısın|r mısın|sene|lütfen))?$/iu)) && !/alışveriş|alisveris/i.test(m[1])) { const ad = baslik(m[1].replace(/^(adı|adi|ismi)\s+/i, "")); if (sayfaBul(plainT(m[1]) + " sayfasi") && uiGet().gizli.includes((sayfaBul(plainT(m[1]) + " sayfasi") || {}).k)) { /* gizli sayfa geri gelsin */ } else { if (listeBul(norm(ad)) && norm(listeBul(norm(ad)).l.ad) === norm(ad)) return R("“" + ad + "” zaten var. “" + ad + " listesine … ekle” diyebilirsiniz."); return R("“" + ad + "” bölümünü menüye ekledim. “" + ad + " listesine … ekle” diyerek doldurabilirsiniz.", [uiSet("Yeni bölüm: " + ad, () => { S.lists = (S.lists || []).concat([{id:uid(), ad, items:[]}]); })]); } }
   if ((m = ham.match(/^(.+?)\s+(?:diye|adında|adinda|isimli|adlı|adli)\s+(?:yeni\s+)?(?:bir\s+)?(?:liste|bölüm|bolum|sayfa|sekme|defter)\s+(?:oluştur|olustur|ekle|aç|ac|yap|kur|hazırla|hazirla)$/iu))) { const ad = baslik(m[1]); return R("“" + ad + "” bölümünü menüye ekledim.", [uiSet("Yeni bölüm: " + ad, () => { S.lists = (S.lists || []).concat([{id:uid(), ad, items:[]}]); })]); }
   const lb = listeBul(n);
-  if (lb) { const {l, k} = lb, after = n.slice(n.indexOf(k) + k.length).replace(/^\w*\s*/, x => x), RX = s2 => new RegExp("^.*?" + reEsc(l.ad).replace(/[iı]/gi, "[iıİI]") + "\\p{L}*\\s*(?:listesin[ea]|bölümün[ea]|bolumune|listeye|defterin[ea]|sayfasın[ea]|sayfasina|listesinden|bölümünden|bolumunden|defterinden|listesindeki|bölümündeki|listesi|bölümü)?\\s*(.+?)\\s*" + s2 + "$", "iu");
+  if (lb) { const {l, k} = lb, after = n.slice(n.indexOf(k) + k.length).replace(/^\w*\s*/, x => x), RX = s2 => new RegExp("^.*?" + reEsc(l.ad).replace(/[iıİI]/g, "[iıİI]") + "\\p{L}*\\s*(?:listesin[ea]|bölümün[ea]|bolumune|listeye|defterin[ea]|sayfasın[ea]|sayfasina|listesinden|bölümünden|bolumunden|defterinden|listesindeki|bölümündeki|listesi|bölümü)?\\s*(.+?)\\s*" + s2 + "$", "iu");
     if ((m = ham.match(RX("(?:ekle|yaz|kaydet|koy)")))) { const pr = m[1].split(/\s*[,;]\s*/), vs = m[1].split(/\s+ve\s+/), it = (pr.length > 1 ? pr : vs.length > 1 && vs.every(x => !/\s/.test(x)) ? vs : pr).map(baslik).filter(Boolean); if (it.length) return R(l.ad + " listesine eklendi: " + it.join(", ") + ".", [uiSet(l.ad + ": " + it.join(", "), () => { S.lists = S.lists.map(x => x.id === l.id ? {...x, items:x.items.concat(it.map(t => ({id:uid(), t, at:Date.now()})))} : x); })]); }
     if (/(listesini|bolumunu|sayfasini|defterini) (sil|kaldir)$/.test(n) || new RegExp("^" + reEsc(k) + "(yi|i|u|ni)? (tamamen )?sil$").test(n)) return R("“" + l.ad + "” silindi (" + l.items.length + " kayıt). Geri almak için “geri al” deyin.", [uiSet("Bölüm silindi: " + l.ad, () => { S.lists = S.lists.filter(x => x.id !== l.id); })]);
     if ((m = ham.match(new RegExp("(?:adını|adini|ismini)\\s+(.+?)\\s+(?:yap|olarak değiştir|olsun)$", "iu")))) { const y = baslik(m[1]); return R("“" + l.ad + "” artık “" + y + "”.", [uiSet("Ad değişti: " + y, () => { S.lists = S.lists.map(x => x.id === l.id ? {...x, ad:y} : x); })]); }
@@ -6261,7 +6262,8 @@ function zFollow(text, n) {
     if (/(kart|hesap|bank|\w+ )?.*(olacakti|olacak|dendi|degil|ile odedim|kartiydi)$/.test(n) || /^(yok|hayir|pardon)\b/.test(n)) { const a = matchAccount(n.replace(/^(yok|hayir|pardon)\s*/, "")); if (a && a.id !== tx.accountId && n.split(" ").length <= 7 && !(parseAmount(n, a) > 0)) return {reply:"Hesabı " + accName(a) + " yaptım.", ...ed({accountId:a.id})}; }
     if ((m = n.match(/^(?:onun |bunun )?(?:kategorisi|kategoriyi|turu)\s+(.+?)(?:\s+(?:olsun|yap|olacak))?$/))) { const c = CATS.find(x => norm(x).startsWith(m[1].slice(0, 4))) || catFor(" " + m[1] + " "); if (c) return {reply:"Kategorisini " + c + " yaptım.", ...ed({category:c})}; }
     if (/^(dun|evvelsi gun|gecen \w+)(du|di|ydi|ku)?( yaptim| aldim| odedim| olacakti)?$/.test(n)) { const d = /^dun/.test(n) ? iso(addDays(today(), -1)) : /^evvelsi/.test(n) ? iso(addDays(today(), -2)) : null; if (d) return {reply:"Tarihini " + fmtD(parseISO(d)) + " yaptım.", ...ed({date:d})}; } }
-  if (Zc.q && Date.now() - Zc.at < 6e5 && n.split(" ").length <= 6) { const x = n.replace(/^(peki|ya|e|tamam|o zaman)\s+/, "").replace(/\s+(ne kadar|kac|nedir|icin|ne)$/, "").replace(/\s*(ya|peki)$/, "").trim(), ay = x.match(/^(gecen ay|bu ay|bugun|dun|yarin|bu hafta)(ki|da|de)?$/), cat = CATS.find(c => norm(c).split(/[^a-z]+/).some(w => w.length > 3 && x.startsWith(w.slice(0, 5)))), acc = matchAccount(x); let q = Zc.q; const zaman = /gecen ay|bu ay|bugun|\bdun\b|yarin|bu hafta/;
+  { const m = n.match(/^(?:peki |ya )?(borc\w*|limit\w*|ekstre\w*|asgari\w*|son odeme\w*|faiz\w*)( ne kadar| ne| nedir| kac)?$/), a = Zc.q && Date.now() - Zc.at < 6e5 && matchAccount(Zc.q); if (m && a && !matchAccount(n)) { const h = norm(accName(a)).replace(/•+/g, ""), t = /^borc/.test(m[1]) ? "borc" : /^limit/.test(m[1]) ? "limit" : /^faiz/.test(m[1]) ? "" : "ekstre", v = t && zDo(t, h + " " + m[1], h + " " + m[1], text); if (v) { Zc.q = h + " " + m[1] + " ne kadar"; Zc.at = Date.now(); return {reply:v}; } } }
+  if (Zc.q && Date.now() - Zc.at < 6e5 && n.split(" ").length <= 6) { const x = n.replace(/^(peki|ya|e|tamam|o zaman)\s+/, "").replace(/\s+(ne kadar|kac|nedir|icin|ne)$/, "").replace(/\s*(ya|peki)$/, "").trim(), ay = x.match(/^(gecen ay|bu ay|bugun|dun|yarin|bu hafta)(ki|da|de)?$/), cat = CATS.find(c => norm(c).split(/[^a-z]+/).some(w => w.length > 3 && x.startsWith(w.slice(0, 5)))), acc = matchAccount(x); let q = Zc.q; if (acc && /harca|neye|nereye|gitti/.test(q) && !matchAccount(q) && /ne kadar|kaci|\bde\b/.test(n) && !/limit|borc/.test(n)) { q = norm(accName(acc)).replace(/•+/g, "") + " " + q + (/harca/.test(q) ? "" : " harcadim"); const v = zQuery(q); if (v) { Zc.q = q; Zc.at = Date.now(); return {reply:v}; } } const zaman = /gecen ay|bu ay|bugun|\bdun\b|yarin|bu hafta/;
     if (ay && zaman.test(q)) q = q.replace(zaman, ay[1]); else if (cat && /harca/.test(q)) { q = q.replace(new RegExp(CATS.map(c => norm(c).split(/[^a-z]+/)[0]).filter(w => w.length > 3).join("|"), "g"), "").replace(/\s+/g, " "); q = q.replace(/(ne kadar)/, norm(cat) + " $1"); } else if (acc && /limit|borc|ekstre|asgari|odeme/.test(q) && /^(peki|ya)|^\S+( \S+)?$/.test(n)) q = norm(accName(acc)).replace(/[•]+/g, "") + " " + (q.match(/(limit\w*|borc\w*|ekstre\w*|asgari\w*|son odeme\w*).*$/) || [q])[0]; else return null;
     if (q !== Zc.q) { const r = zQuery(q) || vQuery(q); if (r) { Zc.q = q; Zc.at = Date.now(); return {reply:r}; } } }
   return null;
@@ -6372,6 +6374,82 @@ function zKural(n, s, text) {
 }
 const Q0 = reply => ({reply});
 const kayitMi = (s, text) => /(harcadim|odedim|aldim|yatirdim|cektim|gonderdim|aktardim|verdim|sattim|geldi|girdi)\b/.test(s) && !/\?|\bkac\b|ne kadar/.test(text + s);
+// ---- konuşarak düzeltme, silme ve listeye yazma ----
+const Z_GUNCEL = /(yap|olsun|guncelle|degistir|ayarla|cikar|yukselt|dusur|oldu|cikti|yukseldi|dustu|indi|artti)$/;
+const zGeri = () => { for (let i = S.chat.length - 1; i >= 0; i--) { const m = S.chat[i]; if (m.role === "bot" && !m.pending && m.applied && m.applied.length && !m.undone) { undoMsg(i); return true; } } return false; };
+function zTxBul(n) { // "dünkü 540 liralık market kaydı" → uyan hareketler; ölçüt yoksa null
+  const ay = /gecen ay/.test(n) ? prevYm(ym(today())) : /\bbu ay/.test(n) ? ym(today()) : ""; const t = n.replace(/\b(gecen|bu) ay\w*/g, " ").replace(/\b(dun|bugun)ku\b/g, "$1").replace(/\bhaftaki\b/g, "hafta"), acc = matchAccount(t), v = parseAmount(t, acc), d = TARIHLI.test(t) ? parseDate(t) : "", k = catFor(" " + t.replace(/\b(kayit\w*|kaydi\w*|harcama\w*|islem\w*)\b/g, " ") + " ");
+  if (!acc && !(v > 0) && !d && !k && !ay) return null;
+  return S.tx.filter(x => !x.transferId && !x.adj && (!acc || x.accountId === acc.id) && (!(v > 0) || Math.abs(x.amount - v) < .01) && (!d || x.date === d) && (!ay || x.date.slice(0, 7) === ay) && (!k || catOf(x) === k)).sort((a, b) => (b.date + (b.created || 0)).localeCompare(a.date + (a.created || 0)));
+}
+const zTxAd = t => (t.desc || catOf(t)).slice(0, 40) + ", " + dTL(t.amount) + ", " + fmtD(parseISO(t.date)) + (accById(t.accountId) ? ", " + kisa(accById(t.accountId)) : "");
+function zAlinacak(it) { return uiSet("Alınacaklar: " + it.join(", "), () => { let l = (S.lists || []).find(x => x.ad === "Alınacaklar"); if (!l) { l = {id:uid(), ad:"Alınacaklar", items:[]}; S.lists = (S.lists || []).concat([l]); } S.lists = S.lists.map(x => x.id === l.id ? {...x, items:x.items.concat(it.filter(t => !x.items.some(y => !y.done && norm(y.t) === norm(t))).map(t => ({id:uid(), t, at:Date.now()})))} : x); }); }
+const zNet = p => { const c = personCalc(p); return {...c, net:r2(c.receivable + c.openRecv - c.payable - c.openPay)}; };
+function zKisi(n) { // kişiyle alacak verecek soruları
+  const P = (S.people || []).map(p => ({p, c:zNet(p)}));
+  if (/(bana|bize) (kim\w*|borcu olan|borclu)|kim\w* (bana|bize).*borc|borcu olanlar|kimlerden alaca|kimde param|alacakli oldugum|kimden alaca/.test(n) && !/banka|kart|kira|maas|gelir/.test(n)) { const L = P.filter(x => x.c.net > .5); return L.length ? "Size borcu olanlar:\n" + L.map(x => "• " + x.p.name + ": " + dTL(x.c.net)).join("\n") : "Kayıtlarda size borcu olan kişi yok."; }
+  if (/(kime|kimlere|kisilere) (ne kadar )?(borc|ne kadar borc)/.test(n)) { const L = P.filter(x => x.c.net < -.5); return (L.length ? "Kişilere borcunuz:\n" + L.map(x => "• " + x.p.name + ": " + dTL(-x.c.net)).join("\n") : "Kayıtlarda kişilere borcunuz yok.") + "\nBankalara toplam borcunuz " + dTL(computeAll().debt) + "."; }
+  if (/borc|alaca|verecek|hesab/.test(n) && Z_SORU.test(n)) for (const w of n.split(" ")) { const p = w.length > 2 && !matchAccount(w) && personFind(w); if (p) { const c = zNet(p); return c.net > .5 ? p.name + " size " + dTL(c.net) + " borçlu." : c.net < -.5 ? p.name + " kişisine " + dTL(-c.net) + " borcunuz var." : p.name + " ile hesabınız kapalı."; } }
+  return "";
+}
+/* {reply, actions?/applied?}, "gec" (sorulara bakma, kayıt yoluna geç) ya da null */
+function zKomut(text, n, s, tx) {
+  let m; const ed = (reply, p) => ({reply, actions:[{op:"edit_tx", txId:tx.id, ...p}]}), acc = matchAccount(s);
+  if (/^(?:dur |yok |hayir )?(bunu |onu |son islemi |son kaydi |silmeyi |sildigini |islemi |yanlis oldu |vazgectim )?geri (al|getir)(ir misin|sana)?$/.test(n)) return {reply:zGeri() ? "Geri aldım." : "Geri alınacak bir işlem yok."};
+  { const k = zKisi(n); if (k) return {reply:k}; }
+  const T0 = today(), num = m => parseTRNumber(m[1]) * (m[2] ? 1000 : 1), deg = !/\?|\bkac\b|ne kadar|\bm[iu]\b/.test(text + n), ayar = (reply, a) => ({reply, actions:[{accountId:acc.id, ...a}]});
+  if (deg && acc && acc.type === "kart" && !/harcadim|odedim|aldim|yatirdim/.test(n)) {
+    const s4 = acc.last4 ? s.replace(new RegExp("\\b" + acc.last4 + "\\b", "g"), " ") : s;
+    if ((m = s4.match(/(?:ekstre\w*|hesab?p?\w*|kart\w*).*?\b(\d{1,2})(?!\d)\w*(?: gunu\w*)? (?:kesil\w*|kesiyor\w*)/)) && +m[1] >= 1 && +m[1] <= 31) return ayar(kisa(acc) + " hesap kesim günü ayın " + m[1] + "'i oldu.", {op:"edit_account", statementDay:+m[1]});
+    if ((m = s4.match(/son odeme\w*(?: gun\w*| tarih\w*)? (?:ayin )?(\d{1,2})(?!\d)\w*(?: gunu\w*)?(?: oldu| olsun| yap| olacak| artik)?$/)) && +m[1] >= 1 && +m[1] <= 31) return ayar(kisa(acc) + " son ödeme günü ayın " + m[1] + "'i oldu.", {op:"edit_account", dueDay:+m[1]});
+    if (/limit/.test(n) && !/kullanilabilir|kalan|kaldi/.test(n) && /(oldu|yapti(lar)?|cikti|indi|dustu|yukseldi|artti|cikardi(lar)?|dusurdu(ler)?|yukseltti(ler)?|arttirdi(lar)?|yap|olsun)$/.test(n) && (m = s4.match(/(\d[\d.,]*)( bin)?(?!.*\d)/)) && num(m) >= 100) return ayar(kisa(acc) + " toplam limiti " + dTL(num(m)) + " oldu.", {op:"edit_account", limit:num(m)});
+    if (/limit/.test(n) && /kaldi$|kullanilabilir|kalan/.test(n) && (m = s4.match(/(\d[\d.,]*)( bin)?(?!.*\d)/)) && num(m) >= 1) return ayar(kisa(acc) + " kullanılabilir limiti " + dTL(num(m)) + " olarak eşitledim.", {op:"reconcile", availableLimit:num(m)}); }
+  if (deg && /\bkasa|nakit/.test(n) && /sifirla|bosaldi|para kalmadi|\bbos\b|bitti/.test(n) && !/\d/.test(s)) { const k = S.accounts.find(a => a.type === "nakit"); if (k) return {reply:"Kasayı sıfırladım.", actions:[{op:"reconcile", accountId:k.id, balance:0}]}; }
+  if (deg && !acc && /(oldu|yap|cikti|olsun|artti|yukseldi|dustu|indi|zamlandi)$/.test(n) && !/odedim|limit|borc/.test(n) && (m = s.match(/(\d[\d.,]*)( bin)?(?: lira\w*| tl\w*)?/)) && num(m) >= 10) { const R = S.recurring.filter(x => { const w = plainT(x.name).split(" ").filter(y => y.length > 2); return w.length && w.every(y => n.includes(y.slice(0, 5))); }); if (R.length === 1) return {reply:R[0].name + " bu aydan itibaren " + dTL(num(m)) + " oldu.", actions:[{op:"recurring_change", recurringId:R[0].id, amount:num(m), fromPeriod:ym(T0)}]}; }
+  if ((m = text.trim().match(/^(.+?)\s+takip listesine\s+(?:al|ekle|yaz|koy)$/iu))) { const ad = baslik(m[1].replace(/\s+işini$/iu, " işi").replace(/^(şunu|bunu)\s+/iu, "")); return {reply:"Takip listesine aldım: " + ad + ".", actions:[{op:"add_note", kind:"follow", title:ad}]}; }
+  // "ayın 20sinde 900 lira doğalgaz faturası var"
+  if (deg && !acc && /fatura/.test(n) && /(var|geldi|gelecek|odenecek|yatacak|cikti)$/.test(n) && (m = s.match(/ayin (\d{1,2})(?!\d)\w*/)) && +m[1] <= 31) { const v = parseAmount(s.replace(m[0], " "), null), ad = (BILL_NAMES.find(([k]) => new RegExp(k).test(n)) || [0, "Fatura"])[1]; if (v > 0) { let d = new Date(T0.getFullYear(), T0.getMonth(), +m[1]); if (d < T0) d = new Date(T0.getFullYear(), T0.getMonth() + 1, +m[1]); return {reply:ad + " kaydedildi: " + dTL(v) + ", son ödeme " + fmtDY(d) + ".", actions:[{op:"add_bill", name:ad, amount:v, due:iso(d)}]}; } }
+  if ((m = text.trim().match(/^(.{2,30}?)\s+(?:diye|adında|adinda|isimli)\s+(?:yeni\s+)?(?:bir\s+)?kategori\s+(?:ekle|aç|ac|oluştur|olustur|yap)$/iu))) return {reply:"“" + baslik(m[1]) + "” kategorisini ekledim.", actions:[{op:"add_category", name:baslik(m[1])}]};
+  if ((m = n.match(/\b(siyah|koyu|karanlik|beyaz|aydinlik|acik)\b/)) && /(arka ?plan|ekran|uygulama|zemin|program|gorunum|tema)/.test(n) && /(yap|olsun|gec|cevir|al)\b/.test(n) && !/ekran karti/.test(n)) { const t = /siyah|koyu|karanlik/.test(m[1]) ? "dark" : "light"; return {reply:t === "dark" ? "Siyah görünüme geçtim." : "Açık görünüme geçtim.", applied:[uiSet("Görünüm değişti", () => { S.ui = {...uiGet(), tema:t}; })]}; }
+  // hesap ayarı: "limitini 45 bin yap", "son ödeme günü ayın 18i"
+  if (/\d/.test(s) && !/\?|\bkac\b|ne kadar|\bm[iu]\b/.test(text + n) && (acc || /kasa/.test(n)) && (/limit|borc|asgari|oran|faiz|bakiye|puan|gunu|kesim|\bkasa/.test(n) && Z_GUNCEL.test(n) || /(son odeme|kesim) (gun|tarih)\w* (ayin )?\d{1,2}\w*$/.test(s))) return "gec";
+  // tarihli, soru olmayan "… var": not ya da randevu
+  if (/\bvar( unutma\w*)?$/.test(n) && !/\b(ne|neler|kac|hangi|nere\w*|kim\w*|borc\w*|para\w*|limit\w*)\b/.test(n) && !acc && !/\d\s*(lira|tl)/.test(s) && (gunBul(norm(text)) || saatBul(text.toLocaleLowerCase("tr")) || /\b(yarin|bugun|haftaya)\b/.test(n))) return "gec";
+  // son kaydı düzeltme
+  if (tx) {
+    if (/^(?:(?:vazgectim|yok|hayir|yanlis|yanlis oldu|tamam|dur|olmadi) )*(?:(bunu|onu|bu kaydi|o kaydi|bu islemi|o islemi|bunu da) (sil|iptal et|iptal|kaldir|cikar)|(sil|iptal et) (onu|bunu|gitsin))$/.test(n)) return {reply:"Sildim: " + zTxAd(tx) + ".", actions:[{op:"delete", txId:tx.id}]};
+    if (acc && acc.id !== tx.accountId && /^(onu|bunu|hesabi\w*|karti\w*|son kaydi|o) /.test(n) && /(al|yap|gec|gecir|tasi|cevir|yaz|olacak|olsun)$/.test(n) && !/\d{3}/.test(s.replace(acc.last4 || "-", ""))) return ed("Hesabı " + accName(acc) + " yaptım.", {accountId:acc.id});
+    if (!acc && !/\d{3}|\d (lira|tl)/.test(s) && (/^(?:onu |bunu )?(?:dun|evvelsi gun|onceki gun|\d+ gun once|gecen \w+(?: \w+)?) \w+(?:dim|tim|dum|tum|dik|tik)(?: onu| bunu)?$/.test(n) || /^(?:onu |bunu )?(?:dun|evvelsi gun)(?:du| idi|ydu| olacak\w*)$/.test(n))) { const d = parseDate(n); return ed("Tarihini " + fmtD(parseISO(d)) + " yaptım.", {date:d}); }
+    if (!/\d/.test(s) && (m = n.match(/^(?:bu |o |onu |bunu )?(.+?) degil (.+?)(?: olacak\w*| olmali| yap| olsun| idi)?$/))) { const c = CATS.find(x => norm(x).startsWith(m[2].slice(0, 5))) || catFor(" " + m[2] + " "), a = matchAccount(m[2]); if (a) return ed("Hesabı " + accName(a) + " yaptım.", {accountId:a.id}); if (c) return ed("Kategorisini " + c + " yaptım.", {category:c}); }
+    const bas = "^(?:(?:yok|hayir|yanlis\\w*|pardon|dur|oldu|yazdin|yazdim|oyle|degil|onun|bunun|onu|bunu) )*";
+    if ((m = n.match(new RegExp(bas + "(?:tarih\\w*|gunu\\w*) (.+?)(?: olsun| yap| olacak\\w*| olmali| olarak duzelt| idi)?$"))) && TARIHLI.test(m[1])) { const d = parseDate(m[1]); return ed("Tarihini " + fmtD(parseISO(d)) + " yaptım.", {date:d}); }
+    if ((m = n.match(new RegExp(bas + "(?:kategori\\w*|tur\\w*) (.+?)(?: olsun| yap| olacak\\w*| olarak degistir| olmali)?$")))) { const c = CATS.find(x => norm(x).startsWith(m[1].slice(0, 5))) || catFor(" " + m[1] + " "); if (c) return ed("Kategorisini " + c + " yaptım.", {category:c}); }
+    if ((m = s.match(new RegExp(bas + "(\\d{1,2}) taksit\\w*(?: olsun| yap| olacak\\w*| olmali| idi|ti|ydi)$")))) return ed(m[1] + " taksit yaptım.", {installments:+m[1]});
+    if ((m = s.match(new RegExp(bas + "(?:tutar\\w* )?(?:(\\d[\\d.,]*)(?: lira| tl)? degil )?(\\d[\\d.,]*)( bin)?(?: lira\\w*| tl)?(?: olacak\\w*| olmali\\w*| olsun| yap| idi)?$"))) && (m[1] || /^(yok|hayir|yanlis|pardon|dur|tutar)|olacak|olmali|olsun|yap$|idi$/.test(n)) && !/^\d+$/.test(n)) { const v = parseTRNumber(m[2]) * (m[3] ? 1000 : 1); if (v > 0) return ed("Tutarı " + money(v) + " yaptım.", {amount:v}); }
+    if ((m = text.trim().match(/^(?:onun |bunun )?(?:açıklama\S*|aciklama\S*|ad\S{1,3})\s+(.+?)\s+(?:olsun|yap|yaz)$/iu)) && /^(onun |bunun )?aciklama/.test(n)) return ed("Açıklamasını “" + m[1] + "” yaptım.", {desc:m[1]});
+    if (/^(bir de|bide|ayrica|ustune|birde) /.test(n) && !acc) { const v = parseAmount(s, null); if (v > 0) { const d = text.trim().replace(/^(bir de|bide|birde|ayrıca|ayrica|üstüne|ustune)\s+/i, ""); return {reply:"Kaydettim.", actions:[{op:"add", accountId:tx.accountId, kind:tx.kind === "gider" ? "gider" : "harcama", amount:v, date:TARIHLI.test(s) ? parseDate(s) : tx.date, installments:1, desc:baslik(d).slice(0, 60), category:catFor(" " + n + " ")}]}; } }
+  }
+  // tarif edilen kaydı silme ya da tutarını düzeltme
+  if (/(sil|iptal et)$/.test(n) && parseAmount(s, acc) > 0 && !/\b(son|sonuncu)\b|fatura|sabit|her ay|\bnot/.test(n) && !/(kaydi|kayit|harcama|odeme|islem|alisveris|hareket)/.test(n)) { const l = zTxBul(s.replace(/(sil|iptal et)$/, "")); if (l) return l.length === 1 ? {reply:"Sildim: " + zTxAd(l[0]) + ".", actions:[{op:"delete", txId:l[0].id}]} : {reply:l.length ? "Birden çok kayıt uyuyor, hiçbirini silmedim. Gününü ya da kartını da söyleyin:\n" + l.slice(0, 5).map(x => "• " + zTxAd(x)).join("\n") : "Bu tarife uyan kayıt bulamadım, hiçbir şey silmedim."}; }
+  if ((m = s.match(/^(.*?)\s*(?:kaydi\w*|kayitlari\w*|harcama\w*|odeme\w*|islemi\w*|alisveris\w*|hareketi\w*|olani?|liralik\w*(?: \w+)?)\s+(?:(\d[\d.,]*)( bin)?(?: lira| tl)? (?:yap|olsun|olarak duzelt|olacak)|(sil|iptal et|kaldir|cikar))$/)) && !/\b(son|en son|sonuncu|az onceki)\b/.test(s) && !/fatura|sabit|her ay/.test(s)) {
+    const l = zTxBul(m[4] ? s.replace(/(sil|iptal et|kaldir|cikar)$/, "") : m[1] + " " + ((s.slice(m[1].length).match(/^\s*liralik\w*/) || [""])[0])); if (l) {
+      if (!l.length) return {reply:"Bu tarife uyan kayıt bulamadım, hiçbir şey değiştirmedim."};
+      if (l.length > 1) return {reply:"Birden çok kayıt uyuyor, hiçbirini değiştirmedim. Tutarını ya da gününü de söyleyin:\n" + l.slice(0, 5).map(x => "• " + zTxAd(x)).join("\n")};
+      if (m[4]) return {reply:"Sildim: " + zTxAd(l[0]) + ".", actions:[{op:"delete", txId:l[0].id}]};
+      const v = parseTRNumber(m[2]) * (m[3] ? 1000 : 1); if (v > 0) return {reply:"Tutarı " + money(v) + " yaptım: " + (l[0].desc || catOf(l[0])) + ".", actions:[{op:"edit_tx", txId:l[0].id, amount:v}]}; } }
+  // not ya da randevuyu başka güne alma: "dişçi randevusunu öbür güne al", "toplantıyı cumaya ertele"
+  if (/(al|ertele|erteledim|kaydir|cek|tasi|ertelendi|alindi)$/.test(n) && /randevu|toplanti|gorusme|\bisi\w*|hatirlatma|ertele|kaydir/.test(n) && !acc && !/not al$/.test(n)) { const g = gunBul(norm(text)), d = g ? g.date : /yarin/.test(n) ? iso(addDays(today(), 1)) : trackDateIn(norm(text)), h = saatBul(text.toLocaleLowerCase("tr")), f = ntFind(norm(text).replace(g ? g.raw : "yarina", " ").replace(/\b(al|ertele\w*|kaydir|cek|tasi|randevu\w*|gune|gunune)\b/g, " "), ntOpen()); if ((d || h) && f.length === 1) return {reply:f[0].title + ": " + (d ? fmtDY(parseISO(d)) : "") + (h ? " saat " + h.time : "") + " olarak değiştirdim.", actions:[{op:"edit_note", noteId:f[0].id, ...(d ? {date:d} : {}), ...(h ? {time:h.time} : {})}]}; }
+  // not, randevu iptali
+  if (/(sil|iptal|iptal et|iptal oldu|kaldir)$/.test(n) && /randevu|\bnot|\bisi|\bisini|hatirlatma|gorev|toplanti|gorusme/.test(n) && !acc && !/fatura|kategori|liste/.test(n)) { const f = ntFind(norm(text).replace(/\b(sil|iptal\w*|et|oldu|kaldir|randevu\w*|not\w*|hatirlatma\w*)\b/g, " "), ntOpen()); if (f.length === 1) return {reply:"Sildim: " + f[0].title + ".", actions:[{op:"delete_note", noteId:f[0].id}]}; if (f.length > 1) return {reply:"Hangisi? Biraz daha tarif edin:\n" + f.slice(0, 5).map(x => "• " + ntLine(x)).join("\n")}; }
+  // "ilacı aldım", "ustayı aradım": açık bir işin adı geçiyorsa yapıldı sayılır
+  if (deg && !acc && !/\d/.test(s) && n.split(" ").length <= 4 && /\w (aldim|aldik|aradim|gittim|gittik|verdim|gonderdim|goturdum|teslim ettim|konustum)$/.test(n)) { const f = ntFind(norm(text).replace(/\S+$/, ""), ntOpen()); if (f.length === 1) return {reply:"“" + f[0].title + "” yapıldı olarak işaretlendi.", actions:[{op:"set_note", noteId:f[0].id, status:"done"}]}; }
+  // alınacaklar
+  if (!/\d\s*(lira|tl)/.test(s) && !acc) {
+    if ((m = text.trim().match(/^(?:evde |eve )?(.+?)\s+(?:alınacak(?:lar)?|alinacak(?:lar)?|almam(?:ız|iz)? (?:lazım|lazim|gerek)|bitti|bitmiş|bitmis|kalmamış|kalmamis|eksik)$/iu)) && !gunBul(norm(text)) && !/\b(ne|neler|kim|is|isi|isim|taksit|kredi|para|borc|limit|bugun|yarin)\b/.test(n) && (!/bitti|bitmis|kalmamis|eksik/.test(n) || catFor(" " + plainT(m[1]) + " ") === "Market")) { const it = m[1].split(/\s*,\s*|\s+ve\s+/).map(baslik).filter(Boolean); return {reply:"Alınacaklar listesine yazdım: " + it.join(", ") + ".", applied:[zAlinacak(it)]}; }
+    if (/^(ne|neler) (alinacak|alacagim|alacaktim|alacagiz|alacaktik)|alinacaklar(im)?( neler| ne)?$|alisveris listem|alisveriste ne/.test(n)) { const l = (S.lists || []).find(x => x.ad === "Alınacaklar"), a = l ? l.items.filter(x => !x.done) : []; return {reply:a.length ? "Alınacaklar: " + a.map(x => x.t).join(", ") + "." : "Alınacaklar listeniz boş."}; }
+    if ((m = n.match(/^(.+?)(?: aldim| alindi| aldik)$/))) { const l = (S.lists || []).find(x => x.ad === "Alınacaklar"), w = m[1].split(/ ve |,| /).filter(x => x.length > 1), h = l ? l.items.filter(x => !x.done && w.some(q => q.slice(0, 4) === plainT(x.t).slice(0, 4))) : []; if (h.length) return {reply:"Listeden çizdim: " + h.map(x => x.t).join(", ") + ".", applied:[uiSet("Alındı: " + h.map(x => x.t).join(", "), () => { S.lists = S.lists.map(x => x.id === l.id ? {...x, items:x.items.map(y => h.includes(y) ? {...y, done:true} : y)} : x); })]}; } }
+  return null;
+}
 /* Bütün bu bölümün girişi. {reply, actions?, applied?} ya da null; null ise eski ayrıştırıcılar sürer. */
 function zeka(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n; let m, r; if (!n) return null;
@@ -6380,6 +6458,7 @@ function zeka(text) {
   if (/^(yanlis anladin|onu sormadim|onu demedim|oyle demedim|bunu sormadim|sordugum bu degil(di)?|yanlis cevap)$/.test(n) && Zc.son && Date.now() - Zc.son.at < 3e5) { const e = Zc.son; Zc.son = null; const t = zSor(e.text, e.a); return {reply:t ? "Özür dilerim. " + t : "Özür dilerim. Başka kelimelerle sorar mısınız?"}; }
   if ((r = zTalk(n))) return {reply:r};
   if ((r = zEdit(text))) return {reply:r.reply, applied:r.acts || []};
+  { const son = [...S.chat].reverse().find(m => m.role === "bot" && !m.pending && m.applied && m.applied.length && !m.undone), a = son && [...son.applied].reverse().find(x => x.op === "add" || x.op === "txedit"), t = a && S.tx.find(q => q.id === (a.op === "add" ? a.tx.id : a.now.id)); r = zKomut(text, n, s, t && Date.now() - (t.created || 0) < 36e5 ? t : null); if (r === "gec") return null; if (r) return r; }
   if ((r = zFollow(text, s))) return r;
   const bh = BY(); if (bh && !kayitMi(s, text) && !/borc|kart|limit|harca|\bode|yatir|kasa|fatura|taksitim|kredim/.test(n)) try { if ((r = bh.hesap(text))) return {reply:r.text}; } catch (e) { console.warn("hesap", e); }
   if (/^(bana )?(odemeler\w*|isler\w*|plan\w*|yapacak\w*)( \w+)? hatirlat(ir misin|sana)?$/.test(n)) return Q0(/odeme/.test(n) ? vInfo("odemelerim neler") : vPlan("bugun plan"));
@@ -6877,7 +6956,7 @@ function kindFor(s, type) {
     return /kullandim|kullanim|harcadim|dustu|bozdurdum|odedim/.test(s) ? "puan_kullan" : "puan_ekle";
   if (/iade/.test(s)) return "iade";
   if (/nakit avans|avans|nakit cektim|para cektim/.test(s)) return "nakit";
-  const pay = /odedim|odeme|odendi|yatirdim|yatir|kapattim|kapadim|aktardim|gonderdim|yolladim/.test(s);
+  const pay = /odedim|odeme|odendi|yatirdim|yatir|kapattim|kapadim|aktardim|gonderdim|yolladim|borc\w+ma\b.*(yaptim|attim|koydum)|borcuma\b.*(yaptim|attim|koydum)/.test(s);
   const toCard = /\bkart'?(a|ima|ina|imiza)\b|kart(ima|ina|imin|inin)? borc|\bborc(u|unu|umu|una|uma|umuza|umuzu|una)?\b|\bkart(in|imin|inin)\b.*(kapat|kapad|yatir)|ekstre|asgari|\bkart(imi|ini)\b/.test(s);
   if (pay && toCard) return "odeme";
   if (/komisyon|dosya masraf|(kart|yillik|uyelik)\w* aidat|(kart|islem|hesap|avans|gecikme|yillik|havale|eft|swift)\w* ucret/.test(s) || (/faiz/.test(s) && !/faizsiz/.test(s) && !pay)) return "faiz";
@@ -6888,8 +6967,8 @@ const STOP = ["geliri","gideri","gelir","gider","odemesi","odeme","aylik","bedel
 function localRecurring(text) {
   const s = norm(text);
   if (/her ay/.test(s)) { // yeni sabit kalem
-    const dm = s.match(/her ayin?\s*(\d{1,2})/), day = dm ? +dm[1] : today().getDate();
-    let rest = s.replace(/her ayin?\s*\d{1,2}\S*/, " ");
+    const dm = s.match(/her ay(?:in)?['’]?\s*(\d{1,2})/), day = dm ? +dm[1] : today().getDate();
+    let rest = s.replace(/her ay(?:in)?['’]?\s*\d{1,2}\S*/, " ");
     const mm = rest.match(/(\d+)\s*ay\b/), yy = rest.match(/(\d+|bir|iki|uc)\s*yil/);
     const yn = yy ? ({bir:1, iki:2, uc:3}[yy[1]] || +yy[1]) : 0;
     const months = mm ? +mm[1] : yn ? yn * 12 : null;
@@ -6996,23 +7075,33 @@ function localPerson(text) {
   const acik = /gonderdim|yolladim|havale|\beft\b|attim|borc|geri |odedi\b|gonderdi\b|yolladi\b/.test(s), kisiMi = (w, orig) => acik || /['’]/.test(orig) || /^\p{Lu}/u.test(orig) && !text.trim().startsWith(orig) || !BY() || BY().adMi(w);
   const buy = /\baldim\b/.test(s) && !/borc|gonderdim|yolladim|havale|\beft\b|attim|verdim|geldi|odedi|gonderdi|yolladi|geri /.test(s);
   let p = null, name = null, tok = "";
+  // "Ayşe bana 4 bin borç verdi", "Hasan benden 500 borç aldı": işi yapan karşı taraf
+  const karsi = /\b(bana|bize|benden|bizden)\b/.test(s) && /\b(verdi|aldi|odedi|gonderdi|yolladi|yatirdi|atti|istedi)\b/.test(s);
   for (const w of toks) { const q = personFind(w); if (q) { p = q; tok = w; break; } }
-  if (!p) for (let i = 0; i < toks.length; i++) {
+  if (!p && BY()) { const i = toks.findIndex(w => w.length > 2 && BY().adMi(w) && !P_STOP.has(w) && (karsi || !/^(bahar|baris|bora|can|deniz|dogan|esin|gul|gunes|guven|hale|inci|ipek|kader|lale|melek|mine|nimet|nur|polat|saadet|sahin|savas|sevda|sevgi|sevinc|sultan|turan|umut|yasar|yildiz|zafer)$/.test(w) && !(/(a|e|dan|den|tan|ten)$/.test(w) && BY().adMi(w.replace(/(ya|ye|dan|den|tan|ten|a|e)$/, ""))) && /\b(verdi|odedi|gonderdi|yolladi|yatirdi)\b/.test(s)) && !S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(w, al)))); if (i >= 0) { const u = toks[i + 1] || "", iki = /^(abi|agabey|abla|amca|dayi|teyze|hala|hoca|usta|bey|hanim|yenge|eniste)$/.test(u); name = (iki ? [toks[i], u] : [toks[i]]).map(x => (text.split(/[^\p{L}'’]+/u).find(w => norm(w) === x) || x).replace(/^./, c => c.toLocaleUpperCase("tr"))).join(" "); tok = toks[i]; } }
+  if (!p && !name) for (let i = 0; i < toks.length; i++) {
     const m = toks[i].match(/^([a-z]{3,}?)(ya|ye|dan|den|tan|ten|nin|nun|in|un|a|e)$/); if (!m || P_STOP.has(m[1]) || P_STOP.has(toks[i]) || /^(kart|hesa|ekstre|borc|asgari|taksit|kredi|kasa|fatura|banka|vadesiz|limit|kira)/.test(m[1]) || MONTHS.includes(m[1]) || /^\d/.test(m[1])) continue;
     if (catFor(" " + toks[i] + " ") || catFor(" " + toks[i].replace(/g[ea]$/, "k") + " ") || buy && !/(dan|den|tan|ten)$/.test(toks[i])) continue; // "benzin aldım", "marketten aldım": alışveriş, kişi değil
     if (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(toks[i], al)) || norm(a.name || "").split(/\s+/).includes(m[1])) || (S.units || []).some(u => norm(u.name).split(/\s+/).includes(m[1]))) continue;
     const orig = text.split(/[^\p{L}'’]+/u).find(w => norm(w).replace(/['’]/g, "") === toks[i]) || m[1];
     if (!kisiMi(m[1], orig)) continue;
+    if (i && /^(abi|agabey|abla|amca|dayi|teyze|hala|hoca|usta|bey|hanim|yenge|eniste)$/.test(m[1]) && BY() && BY().adMi(toks[i - 1])) { name = [toks[i - 1], m[1]].map(x => { const o = text.split(/[^\p{L}'’]+/u).find(w => norm(w).startsWith(x)) || x; return o.slice(0, x.length).replace(/^./, c => c.toLocaleUpperCase("tr")); }).join(" "); tok = toks[i]; break; }
     name = (/['’]/.test(orig) ? orig.replace(/['’].*$/, "") : orig.slice(0, m[1].length)).replace(/^./, c => c.toLocaleUpperCase("tr")); tok = toks[i]; break;
   }
   if (!p && !name) return null;
   const who = p ? p.name : name;
   let pk = "gonder";
-  if (/borc ver/.test(s)) pk = "borc_ver";
+  if (/geri (verdim|odedim|gonderdim|yatirdim|yolladim)/.test(s)) pk = "ode";
+  else if (karsi && /borc\w*( \S+){0,3} verdi\b/.test(s)) pk = "borc_al";
+  else if (karsi && /borc\w*( \S+){0,3} (aldi|istedi)\b/.test(s)) pk = "borc_ver";
+  else if (/borcum(a|dan|un)\b/.test(s) && /odedim|verdim|gonderdim|yolladim/.test(s)) pk = "ode";
+  else if (/borc ver/.test(s)) pk = "borc_ver";
   else if (/borc al/.test(s)) pk = "borc_al";
   else if (/borcumu/.test(s)) pk = "ode";
   else if (/borcunu|geri (verdi|odedi|gonderdi|yatirdi)/.test(s)) pk = "tahsil";
   else if (/(dan|den|tan|ten)$/.test(tok) || /\b(gonderdi|yolladi|geldi|odedi|yatirdi)\b/.test(s)) pk = "al";
+  if (p && pk === "al" && /odedi\b|\bborc/.test(s) && zNet(p).net > .5) pk = "tahsil"; // borcu olan kişi ödediyse borcundan düşer
+  if (p && pk === "gonder" && /odedim|geri verdim/.test(s) && zNet(p).net < -.5) pk = "ode";
   const due = /(verecek|odeyecek|odeyecegim|verecegim|vade|geri )/.test(s) && (pk === "borc_ver" || pk === "borc_al") ? parseDue(s) : null;
   const rest = toks.filter(w => w !== tok).join(" ");
   let acc = matchAccount(rest); if (acc && acc.type === "kredi") acc = null;
@@ -7178,6 +7267,8 @@ const TARIHLI = /\b(bugun|dun|evvelsi|onceki gun|gun once|gecen|gunu|ocak|subat|
 function localParse(text) {
   { const q = norm(text); if (Z_SORU.test(q + (/\?/.test(text) ? "?" : "")) && !(/\d/.test(q) && /(dim|tim|dum|tum|aldim|odedim)\b/.test(q)) && !/hatirlat|not al|ekle|kaydet/.test(q)) { const t = zSor(text); return {reply:"Bunu tam anlayamadım, hiçbir şey kaydetmedim. " + (t || "Başka türlü sorar mısınız? “Neler yapabilirsin” derseniz örnek veririm."), actions:[], unknown:true}; } }
   { const c = localCorrect(text); if (c) return c; }
+  { const q = norm(text), emir = /\b(sil|silsene|silin|siler|iptal|kaldir|duzelt|degistir|guncelle|ertele|sifirla)\b|\blimit|kesiliyor|kesim|son odeme (gun|tarih)|olacakti|teklif|kampanya|\bistiyor\b/.test(q), odedi = /(odedim|harcadim|\baldim|yatirdim|cektim|gonderdim|verdim|yedik|yedim|ictim|kullandim|aktardim|kesildi|cekildi|tuttu)\b/.test(q);
+    if (emir && !odedi && !/taksitsiz/.test(q) && !/(ekle|kaydet|yaz)$/.test(q)) { const e = localEdit(text) || localBill(text) || localRecurring(text); return e && e.actions && !e.actions.some(a => a.op === "add") ? e : {reply:"Bunu bir düzeltme isteği olarak anladım ama tam çözemedim; hiçbir şey kaydetmedim. Örnek: “son kaydı sil”, “dünkü 540 liralık kaydı sil”, “Akbank kart limitini 90 bin yap”.", actions:[], unknown:true}; } }
   const lr = localLearn(text);
   if (lr) return lr;
   const pp = localPerson(text);
@@ -7501,7 +7592,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612280612";
+const APP_VER = "202612280715";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
