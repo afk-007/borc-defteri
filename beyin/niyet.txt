@@ -134,3 +134,6 @@ borc: KART ne kadar içerideyim|KART hesapta ne kadar eksideyim|KART borcu bitti
 harcama: ayın başından beri ne kadar gitti|ZAMAN başından beri giden|yılbaşından beri ne harcadım
 harcama_son: son hareketlerim|son hareketleri göster|KART son hareketleri
 borc_sira: altın mı alsam borç mu kapatsam|borcu mu kapatsam biriktirsem mi
+tasarruf: para biriktirme yolu|para biriktirmenin yolu|birikim yolu göster|nasıl birikim yaparım
+plan: iş var mı bugün|bugün ne vardı|yapacak iş var mı|bugün işlerim|günün işleri
+karsilastir: geçen aya göre bu ay|bu ay geçen aydan nasıl
