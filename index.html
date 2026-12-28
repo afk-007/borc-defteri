@@ -517,13 +517,13 @@ const CAT_WORDS = [
   ["Sağlık",["eczane","ilac","hastane","doktor","saglik","dis hekim","disci","dis tedavi"," dis ","muayene ucret","gozluk","lens ","vitamin","tahlil","psikolog","fizik tedavi","serum","ates olcer","rontgen","ameliyat","terapi"]],
   ["Eğlence",["sinema","netflix","spotify","konser","oyun","youtube","disney","tiyatro","mac bileti","lunapark","bowling","amazon prime","exxen","blutv","gain ","playstation","steam"]],
   ["Teknoloji",["teknosa","mediamarkt","vatan bilgisayar","bilgisayar","laptop","apple","samsung","telefon","tablet","kulaklik","sarj alet","sarj kablo","televizyon","yazici","klavye","fare aldim","monitor","ekran karti","powerbank","filament","3d yazici","akilli saat"]],
-  ["Giyim",["giyim","kiyafet","ayakkabi","zara","lcw","koton","defacto","mavi jean","pantolon","mont ","gomlek","elbise","kazak","tisort","corap","etek","takim elbise","esofman","bot aldim","terlik","canta","kemer","sapka","kaban","iç camasir","ic camasir","esarp","kravat"]],
+  ["Giyim",["giyim","kiyafet","ayakkabi","zara","lcw","koton","defacto","mavi jean","pantolon","mont ","gomlek","elbise","kazak","tisort","corap","etek","takim elbise","esofman","bot aldim","terlik","canta","kemer","sapka","kaban","iç camasir","ic camasir","esarp","kravat","ceket","terlik","hirka","sort ","pijama","cizme","sandalet","cuzdan"]],
   ["Araç",["lastik","kasko","trafik sigorta","arac muayene","yag degis","oto yikama","araba yika","arac","araba","aku","balata","triger","tamirci","sanayi","egzoz","antifriz","cekici","oto ","servise verdim","bakim"]],
   ["Ulaşım",["taksi","otobus","ucak","bilet","uber","metro ","hgs","ogs","otopark","marti","dolmus","minibus","tren","feribot","vapur","kopru gecis","otoyol","akbil","istanbulkart","yol parasi"]],
-  ["Yeme-içme",["yemek","restoran","kafe","cafe","kahve","starbucks","yemeksepeti","getir","burger","pizza","doner","lokanta","cay ","corba","kebap","pide","lahmacun","tost","simit","pastane","baklava","tatli","borek","kahvalti","iskender","kofte","sushi","dondurma","meyhane","balik ekmek","cigkofte","cig kofte","tantuni","nargile"]],
+  ["Yeme-içme",["yemek","restoran","kafe","cafe","kahve","starbucks","yemeksepeti","getir","burger","pizza","doner","lokanta","cay ","corba","kebap","pide","lahmacun","tost","simit","pastane","baklava","tatli","borek","kahvalti","iskender","kofte","sushi","dondurma","meyhane","balik ekmek","cigkofte","cig kofte","tantuni","nargile","pogaca","kunefe","manti","hamburger","kokorec","acma ","kruvasan"]],
   ["Eğitim",["kurs","okul","kitap","egitim","dershane","kirtasiye","defter","kalem ","harclik","ozel ders","universite","sinav ucret","fotokopi","sertifika"]],
   ["Ev",["mobilya","ikea","kira","koctas","bauhaus","ev esya","beyaz esya","koltuk","hali ","perde","yatak","buzdolabi","camasir makine","bulasik makine","supurge","firin","tencere","tabak","ampul","boya","tadilat","tesisat","musluk","nevresim","avize","masa ","sandalye","dolap","klima","kombi","soba","odun","komur"]],
-  ["Market",["market","migros","bim ","bime","bimden","a101","sok market","sokdan","soktan","carrefour","file market","bakkal","manav","kasap","kasab","ekmek"," sut","peynir","yumurta","zeytin","tavuk","kiyma","sebze","meyve","deterjan","makarna","pirinc","bulgur"," un ","seker","yogurt","tereyag","sivi yag","aycicek","domates","patates","sogan","sampuan","sabun","tuvalet kagidi","kagit havlu","cikolata","biskuvi","cerez","kuruyemis","icecek","kola ","pazar alisveris","pazardan","damacana","tras bicagi","bebek bezi","mama "]]
+  ["Market",["market","migros","bim ","bime","bimden","a101","sok market","sokdan","soktan","carrefour","file market","bakkal","manav","kasap","kasab","ekmek"," sut","peynir","yumurta","zeytin","tavuk","kiyma","sebze","meyve","deterjan","makarna","pirinc","bulgur"," un ","seker","yogurt","tereyag","sivi yag","aycicek","domates","patates","sogan","sampuan","sabun","tuvalet kagidi","kagit havlu","cikolata","biskuvi","cerez","kuruyemis","icecek","kola ","pazar alisveris","pazardan","damacana","tras bicagi","bebek bezi","mama ","sigara","cakmak","tutun","makaron","salatalik","ayran","bira","raki ","maden suyu","su aldim","mercimek","nohut","fasulye","salca","sucuk","salam","sosis","balik","elma","portakal","mandalina","limon","karpuz","kavun","cilek","uzum","muz","fistik","findik","ceviz","cekirdek","cips","pecete","dis macunu","marul","biber","kabak","patlican","havuc","ispanak","maydanoz","bal ","recel","kasar"]]
 ];
 
 // ---------- state ----------
@@ -6510,6 +6510,8 @@ function zKomut(text, n, s, tx) {
 function zeka(text) {
   const n = plainT(text).replace(/\bay(in)? basindan beri\b/g, "bu ay"), s = BY() ? BY().sayiya(n) : n; let m, r; if (!n) return null;
   const mk = (S.makro || []).find(x => x.a === n); if (mk && Z_NASIL[mk.b]) return {reply:Z_NASIL[mk.b]}; if (mk && zeka.derin !== 1) { zeka.derin = 1; try { const c = zeka(mk.b); if (c) return c; return {devam:mk.b}; } finally { zeka.derin = 0; } }
+  if (Zc.yazim) { const q = Zc.yazim; Zc.yazim = null; if (Date.now() - q.at < 3e5 && /^(evet|duzelt|tamam|olur|aynen|yap)( duzelt| hepsini)?$/.test(n)) return {reply:q.L.length + " kaydın yazımını düzelttim. Beğenmezseniz “geri al” deyin.", actions:q.L.map(x => ({op:"edit_tx", txId:x.id, desc:x.y, ...(x.k ? {category:x.k} : {})}))}; if (/^(hayir|vazgec\w*|kalsin|yapma)$/.test(n)) return {reply:"Tamam, dokunmadım."}; }
+  if (/(yazim|harf|imla) ?(hata|yanlis)\w*.*(duzelt|bul|kontrol)|kayitlar\w* .*(yazim|imla)\w* .*(duzelt|kontrol)|yanlis yazil\w* .*duzelt/.test(n)) { const b0 = BY(); if (!b0 || !b0.urunDuzelt) return {reply:"Sözlük henüz yüklenmedi, birazdan yeniden deneyin."}; const on = ownNames(), L = S.tx.filter(t => t.desc && !t.adj && !t.transferId).map(t => ({id:t.id, e:t.desc, y:b0.urunDuzelt(t.desc, on), c:t.category})).filter(x => x.y !== x.e).slice(0, 60).map(x => ({...x, k:x.c ? "" : catFor(" " + plainT(x.y) + " ")})); if (!L.length) return {reply:"Kayıtlarda düzeltilecek ürün adı bulamadım."}; Zc.yazim = {L, at:Date.now()}; return {reply:L.length + " kayıtta yazım hatası olabilir:\n" + L.slice(0, 12).map(x => "• " + x.e.slice(0, 45) + " → " + x.y.slice(0, 45)).join("\n") + (L.length > 12 ? "\n… ve " + (L.length - 12) + " kayıt daha" : "") + "\nDüzelteyim mi?"}; }
   if (Zc.bek && (r = yalinYanit(n, text))) return r;
   if (/^(senin )?ad(in|iniz) ne(ydi|dir)?$|^(sen )?kimsin( sen)?$/.test(n)) return {reply:"Adım " + vset().ad + ". Kayıtlarınızı ve notlarınızı ben tutuyorum."};
   if (Zc.sor && (r = zSecim(n))) return r;
@@ -7172,7 +7174,7 @@ function kindFor(s, type) {
   if (/nakit avans|avans|nakit cektim|para cektim/.test(s)) return "nakit";
   const pay = /odedim|odeme|odendi|yatirdim|yatir|kapattim|kapadim|aktardim|gonderdim|yolladim|borc\w+ma\b.*(yaptim|attim|koydum)|borcuma\b.*(yaptim|attim|koydum)/.test(s);
   const toCard = /\bkart'?(a|ima|ina|imiza)\b|kart(ima|ina|imin|inin)? borc|\bborc(u|unu|umu|una|uma|umuza|umuzu|una)?\b|\bkart(in|imin|inin)\b.*(kapat|kapad|yatir)|ekstre|asgari|\bkart(imi|ini)\b/.test(s);
-  if (pay && toCard) return "odeme";
+  if (pay && toCard || /\bborcum?(uma|una|a)\b/.test(s) && !/kartla|karttan|iade/.test(s)) return "odeme"; // "kart borcuma 4.500": fiil yanlış yazılsa da ödemedir
   if (/komisyon|dosya masraf|(kart|yillik|uyelik)\w* aidat|(kart|islem|hesap|avans|gecikme|yillik|havale|eft|swift)\w* ucret/.test(s) || (/faiz/.test(s) && !/faizsiz/.test(s) && !pay)) return "faiz";
   return "harcama";
 }
@@ -7882,7 +7884,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612281009";
+const APP_VER = "202612281018";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
