@@ -49,6 +49,7 @@ function lev(a, b, mx) { // yer değiştirmeyi de sayan uzaklık
   return p[b.length]; }
 const SES = {g:"k", d:"t", b:"p", c:"c", x:"h", q:"k", w:"v"};
 /* Cümledeki şive ve yazım hatalarını düzeltir. ozel: kullanıcının kendi adları (banka, kişi…), bunlara dokunulmaz ya da yaklaştırılır. {text, degisen:[[eski,yeni]]} */
+for (const [a, b] of [["godum", "koydum"], ["goydum", "koydum"], ["godu", "koydu"], ["goyduk", "koyduk"], ["guydum", "koydum"], ["gotudum", "götürdüm"], ["veedim", "verdim"], ["vedim", "verdim"], ["aldiydim", "almıştım"], ["yatidim", "yatırdım"], ["cekdim", "çektim"]]) if (!SM.has(a)) SM.set(a, {a, b, y:"yöresel"});
 function duzelt(text, ozel) {
   const own = new Set((ozel || []).map(plain).filter(Boolean)), deg = [];
   let s = String(text);
@@ -57,6 +58,7 @@ function duzelt(text, ozel) {
   const KART = /^kart/, onc = i => { for (let k = i - 1; k >= 0; k--) { const p = plain(parca[k]); if (p) return p; } return ""; }, parca = s.split(/(\s+)/);
   const out = parca.map((tok, i, all) => {
     const m = tok.match(/^([^\p{L}\d]*)([\p{L}]+)((?:['’][\p{L}]+)?)([^\p{L}\d]*)$/u); if (!m || m[3]) return tok; const w = m[2], n = plain(w); if (!n || own.has(n)) return tok;
+    for (const o of own) if (o.length > 3 && n.length > o.length && n.startsWith(o) && /^(n?[iu]n|n?[ae]|y[aeiu]|[iu]|[dt][ae]n?|nd[ae]n?|yl[ae]|l[ae]|[dt][ae]ki|s[iu]|lar|ler|[iu]m)$/.test(n.slice(o.length))) return tok; // "akbanka", "ziraattan": ekli ad olduğu gibi kalır
     { const o = onc(i), ek = n.match(/(imdan|indan|imla|iyla|ima|ina|imi|ini|im|in|dan|tan|la|a|i)$/); // bağlam: banka adından sonra "katıma" → "kartıma", sayıdan sonra "tasitle" → "taksitle"
       if (own.has(o) && n[0] === "k" && !KART.test(n) && n.length <= 10 && !ALAN_S.has(n)) for (const c of ["kart", "karta", "karti", "kartla", "karttan", "kartim", "kartima", "kartina", "kartimdan", "kartindan", "kartimla", "kartiyla"]) if (lev(n, c, 1) <= 1) { const y = duzgun(c); deg.push([w, y]); return m[1] + y + m[4]; }
       if (/^\d+$/.test(o) && +o <= 36 && n[0] === "t" && !/^(taksit|tl|tane|ton)/.test(n)) for (const c of ["taksit", "taksitle", "taksitli"]) if (lev(n, c, 2) <= (n.length > 5 ? 2 : 1)) { deg.push([w, c]); return m[1] + c + m[4]; } }
