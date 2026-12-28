@@ -6593,6 +6593,8 @@ function zEk(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n, T = today(), R = (reply, actions, applied) => ({reply, actions, applied:applied ? [].concat(applied) : undefined}); let m; if (!n) return null;
   const tut = () => { const m = s.match(/(\d[\d.,]*)( bin| milyon)?/); return m ? parseTRNumber(m[1]) * (m[2] === " bin" ? 1000 : m[2] ? 1e6 : 1) : 0; }, soru = Z_SORU.test(text + " " + n), W = n.split(" ");
   if (/\d ?(km|kilometre)?/.test(s) && /\bhizla|\bsaatte\b/.test(n) && /\bkac\b|ne kadar/.test(n) && BY()) { const h = BY().hesap(text); if (h) return R(h.text); }
+  if (/\b(sakin |lutfen )?(yazma|kaydetme|ekleme|isleme)( sakin| lutfen| bunu)?$|\b(hicbir sey|bunu) (yazma|kaydetme|ekleme|isleme)\b/.test(n)) return R("Tamam, hiçbir şey kaydetmedim.");
+  if (/\b\w{2,}(sam|sem)\b.*\bm[iu](sin|sun|yim|yum)?\b/.test(n) && !/hatirlat(irsin)? bana|not al/.test(n)) { const q = BY(), c = q && q.rehber && q.rehber(text); if (c) return R(c.text); if (/(sil|kaldir|iptal)sem/.test(n)) return R("Silinen kayıt için hatırlatma ya da uyarı gelmez. Ben sorudan kayıt silmem; silmek isterseniz “sil” diye söyleyin, “geri al” ile döndürebilirsiniz."); }
   { const k = gunlukKayit(text, n, s, T, soru, W, R); if (k) return k; }
   // ---- kişi borcu
   if ((m = n.match(/^(\S+) (?:olan )?(?:butun |tum )?borcu(?:mu|mun hepsini|mun tamamini) (?:odedim|kapattim|verdim|bitirdim)$/)) && !matchAccount(m[1])) { const k = ekKisi(m[1]); if (k) { const net = k.p ? zNet(k.p).net : 0; return k.p && net < -.5 ? R(k.p.name + " için borcunuzu kapattım: " + money(-net) + ". Parayı bir hesaptan verdiyseniz hesabı da söyleyin.", [{op:"person_tx", personName:k.p.name, pkind:"ode", accountId:null, amount:-net, date:iso(T)}]) : R("Kayıtlarda " + (k.p ? k.p.name : ekAd(text, k.ad)) + " adına borcunuz yok, bir şey yazmadım. Tutarı da söylerseniz kaydederim."); } }
@@ -7528,7 +7530,7 @@ function zModul(n, s, text) {
   // bütçe
   if (/\bbutce/.test(n) && !/nasil|nedir|ne demek|sayfa|bolum/.test(n)) { const tut = paraIn(s), kat = /toplam|genel|aylik butcem\b/.test(n) && !Z_KATAD(n) ? "*" : Z_KATAD(n);
     if (/\b(sil|kaldir|iptal)/.test(n)) { const b = (S.butce || []).find(x => x.kat === (kat || "*")); return b ? R((kat || "Toplam") + " bütçesini kaldırdım.", mset("butce", b.id, null, "Bütçe silindi")) : R("Böyle bir bütçe yok."); }
-    if (tut > 0 && !/kac|ne kadar|kaldi/.test(n)) { const k = kat || "*", x = butceKoy(k, tut), d = butceDurum().find(y => y.b.kat === k); return R((k === "*" ? "Toplam" : k) + " için aylık bütçe " + dTL(tut) + ". " + (d.h > 0 ? "Bu ay " + dTL(d.h) + " harcanmış, " + (d.kal >= 0 ? dTL(d.kal) + " kaldı." : dTL(-d.kal) + " aşılmış.") : "Bu ay henüz harcama yok."), x); }
+    if (tut > 0 && !/kac|ne kadar|kaldi|\bm[iu]\b|\?|(sam|sem|sak|sek)\b/.test(n)) { const k = kat || "*", x = butceKoy(k, tut), d = butceDurum().find(y => y.b.kat === k); return R((k === "*" ? "Toplam" : k) + " için aylık bütçe " + dTL(tut) + ". " + (d.h > 0 ? "Bu ay " + dTL(d.h) + " harcanmış, " + (d.kal >= 0 ? dTL(d.kal) + " kaldı." : dTL(-d.kal) + " aşılmış.") : "Bu ay henüz harcama yok."), x); }
     const D = butceDurum(); if (!D.length) return R("Henüz bütçe koymadınız. “Market için aylık 5.000 lira bütçe koy” diyebilirsiniz."); const L = kat && kat !== "*" ? D.filter(x => x.b.kat === kat) : D; return R(L.length ? L.map(butceSoz).join("\n") : kat + " için bütçe yok. Olanlar:\n" + D.map(butceSoz).join("\n")); }
   // birikim hedefi
   { const h = (S.hedef || []).map(x => ({x, k:plainT(x.ad)})).filter(y => y.k.split(" ").every(w => n.split(" ").some(q => q.startsWith(w.slice(0, Math.max(3, w.length - 1)))))).sort((a, b) => b.k.length - a.k.length).map(y => y.x)[0], tut = paraIn(s);
@@ -8433,7 +8435,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612281701";
+const APP_VER = "202612281712";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
