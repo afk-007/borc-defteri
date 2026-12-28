@@ -107,7 +107,7 @@ bilgi: dönüm kaç metre|kaç metre eder|SAYI liralık şeyi yüzde SAYI karla 
 kayit: KART SAYI lira harcadık|KONU SAYI verdik|SAYI lira bayıldım|KART karttan SAYI gitti|SAYI liraya anlaştım verdim
 # dördüncü ders
 limit: KART daha ne kadar kaldırır|KART kartımı kullanabilir miyim hâlâ|KART kart geçerli mi hâlâ limit olarak|KART çalışır mı alışverişte|KART kartım kaldırır mı biraz daha
-limit_hepsi: kartlarla toplam kaç lira harcayabilirim|kaç para harcayabilirim daha|en çok limiti olan kartım hangisi|limiti bol kart hangisi|hangi kartın limiti yüksek
+limit_hepsi: kartlarla ne kadar harcayabilirim|kaç para harcayabilirim daha|en çok limiti olan kartım hangisi|limiti bol kart hangisi|hangi kartın limiti yüksek
 borc_dagit: SAYI lirayı bankalara pay et|SAYI lirayı kartlara böl|SAYI lirayı borçlara paylaştır|SAYI ile hangi borçları kapatayım
 tasarruf: paramı nasıl yönetmeliyim|parayı nasıl idare edeyim|bütçemi nasıl yapayım|bütçe yapmama yardım et|para yönetimi nasıl olmalı
 harcama_encok: ZAMAN KONU başka neye harcadım|başka nerelere para vermişim

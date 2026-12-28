@@ -49,7 +49,7 @@ function lev(a, b, mx) { // yer değiştirmeyi de sayan uzaklık
   return p[b.length]; }
 const SES = {g:"k", d:"t", b:"p", c:"c", x:"h", q:"k", w:"v"};
 /* Cümledeki şive ve yazım hatalarını düzeltir. ozel: kullanıcının kendi adları (banka, kişi…), bunlara dokunulmaz ya da yaklaştırılır. {text, degisen:[[eski,yeni]]} */
-for (const [a, b] of [["godum", "koydum"], ["goydum", "koydum"], ["godu", "koydu"], ["goyduk", "koyduk"], ["guydum", "koydum"], ["gotudum", "götürdüm"], ["veedim", "verdim"], ["vedim", "verdim"], ["aldiydim", "almıştım"], ["yatidim", "yatırdım"], ["cekdim", "çektim"]]) if (!SM.has(a)) SM.set(a, {a, b, y:"yöresel"});
+for (const [a, b] of [["ne vakit", "ne zaman"], ["vakit", "zaman"], ["oteceem", "ödeyeceğim"], ["oduycem", "ödeyeceğim"], ["odecem", "ödeyeceğim"], ["alcaz", "alacağız"], ["vercez", "vereceğiz"], ["godum", "koydum"], ["goydum", "koydum"], ["godu", "koydu"], ["goyduk", "koyduk"], ["guydum", "koydum"], ["gotudum", "götürdüm"], ["veedim", "verdim"], ["vedim", "verdim"], ["aldiydim", "almıştım"], ["yatidim", "yatırdım"], ["cekdim", "çektim"]]) if (!SM.has(a)) SM.set(a, {a, b, y:"yöresel"});
 function duzelt(text, ozel) {
   const own = new Set((ozel || []).map(plain).filter(Boolean)), deg = [];
   let s = String(text);
