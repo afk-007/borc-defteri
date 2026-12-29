@@ -6603,6 +6603,9 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if (/^(ilk|siradaki|bir sonraki) taksit\w* (ne zaman|hangi gun)/.test(n)) { const son = [...S.chat].reverse().find(q => q.role === "bot" && !q.pending && q.applied && q.applied.some(y => y.op === "add")), a = son && son.applied.find(y => y.op === "add"), t = a && S.tx.find(q => q.id === a.tx.id), ac = t && accById(t.accountId); if (t && +t.installments > 1 && ac && ac.type === "kart") { const c = computeAll().by[ac.id]; return R("İlk taksit " + money(r2(t.amount / t.installments)) + ", " + kisa(ac) + " ekstresine girer; son ödeme " + fmtDY(c.due) + " ya da ondan sonraki dönemdir. Kesin günü ekstreden kontrol edin."); } }
   // dilek ve niyet: limit, bütçe, bakiye değiştirilmez; nasıl yapılacağı söylenir
   if (/\b(limit\w*|butce\w*|bakiye\w*)\b.*\b(istiyorum|isterim|istiyoruz|iyi olurdu|olsa\w*|dusunuyorum)\b|^keske\b.*\b(limit|butce|bakiye)/.test(n) && !/hatirlat|not al/.test(n)) return R("Bunu dilek olarak anladım, hiçbir şeyi değiştirmedim. Kaydetmemi isterseniz kesin söyleyin: “… limiti 100 bin yap” ya da “market için aylık 8 bin bütçe koy”. Bankadaki limit artışını yalnız banka yapar.");
+  // duyulan söz ve başkasının kartı: kayıt yazılmaz
+  if (/\b(veriyor|dagitiyor|yapiyor|oluyor|diyor)(lar)?mus\b|\b(verecek|dagitacak|olacak)(lar)?mis\b/.test(n)) return R("Bunu duyduğunuz bir haber olarak anladım, kayıt yazmadım.");
+  if (/^(bizim )?(komsu|kardes|arkadas|abi|abla|kuzen|amca|teyze|dayi|hala)(m|im|um)?(nun|nin|in|un)\b.*\bkart/.test(n)) return R("Başkasının kartından söz ettiğiniz için sizin kayıtlarınıza yazmadım.");
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8666,7 +8669,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290129";
+const APP_VER = "202612290229";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
