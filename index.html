@@ -7866,6 +7866,12 @@ function parseAmount(s, acc) { s = String(s).replace(/\ba-?101(?!\d)/g, " ");
 }
 function parseDate(s) {
   const T = today();
+  { let q; const A = MONTHS;
+    if (/\b(bir|1) hafta once/.test(s)) return iso(addDays(T, -7));
+    if ((q = s.match(/\b(\d{1,2}|iki|uc) hafta once/))) return iso(addDays(T, -7 * ({iki:2, uc:3}[q[1]] || +q[1])));
+    if ((q = s.match(/\bgecen ay(?:in)? (\d{1,2})(?!\d)/))) return iso(dateInMonth(T.getFullYear(), T.getMonth() - 1, +q[1]));
+    if ((q = s.match(new RegExp("\\b(" + A.map(x => plainT(x)).join("|") + ")(?:in|un|nin|nun)? (\\d{1,2})['’]?\\s?(?:inde|unda|sinde|sunda|de|da|te|ta|nde|nda)\\b")))) { const k = A.map(x => plainT(x)).indexOf(q[1]); let d = dateInMonth(T.getFullYear(), k, +q[2]); if (d > T) d = dateInMonth(T.getFullYear() - 1, k, +q[2]); return iso(d); }
+    if (/\b(gecen )?ayin basinda/.test(s)) return iso(dateInMonth(T.getFullYear(), T.getMonth() - (/gecen/.test(s) ? 1 : 0), 1)); }
   if (/evvelsi gun|onceki gun/.test(s)) return iso(addDays(T, -2));
   { // "geçen hafta bugün", "geçen cuma", "salı günü aldım": geriye doğru
     const g = "pazar|pazartesi|sali|carsamba|persembe|cuma|cumartesi", G = g.split("|"); let q;
@@ -8218,7 +8224,7 @@ function localCorrect(text) {
 // "300 lira market 200 lira benzin", "dün garantiyle 500 lira yemek bugün ziraatla 250 lira manav": iki tutarlı söz ikiye bölünür
 // olmamış, olumsuz, gelecek, koşullu ya da başkasından duyulan iş: kayıt açılmaz. Neden döner, gerçekleşmişse ""
 function olmamis(q) {
-  const son = q.replace(/[.!?,]+/g, " ").replace(/\b(kartim|kartlarim|yardim|adim|evladim|dolmus|gumus|yemis|kuruyemis|cerez|dolmusa|altmis|yetmis|hosmus|kamis)\b/g, "x").replace(/ +/g, " ").trim(), oldu = /\b\w+(?:dim|tim|dum|tum|dik|tik|duk|tuk)\b/, inkar = /\b\w{2,}(?:ma|me)(?:dim|dik|di|mistim|misim|yacag\w*|yeceg\w*)\b/;
+  const son = q.replace(/[.!?,]+/g, " ").replace(/\b(aksam|kasam|kartim|kartlarim|yardim|adim|evladim|dolmus|gumus|yemis|kuruyemis|cerez|dolmusa|altmis|yetmis|hosmus|kamis)\b/g, "x").replace(/ +/g, " ").trim(), oldu = /\b\w+(?:dim|tim|dum|tum|dik|tik|duk|tuk)\b/, inkar = /\b\w{2,}(?:ma|me)(?:dim|dik|di|mistim|misim|yacag\w*|yeceg\w*)\b/;
   const kalan = son.replace(new RegExp(inkar, "g"), " ").replace(/\b\w+(?:acak|ecek)(?:tim|ti|tik)\b|\b\w+(?:say|sey)(?:dim|di|dik)\b|\b\w+(?:iyor|uyor)(?:dum|duk)\b|\b(?:ayirdim|planladim|hesapladim|basvurdum|basvurusu yaptim|basvuru yaptim|begendim|begendik|sandim|unuttum|istedim|dusundum|gordum|gorduk|baktim|baktik|sordum|konustum|konustuk|duydum|ogrendim|vazgectim|kararlastirdim|anlastik|anlastim)\b/g, " "), gercek = oldu.test(kalan) && !/saniyordum|sanmistim|zannediyordum|zannettim|ruyamda/.test(son);
   if (/(?:dim|tim|dum|tum|di|ti|mis|mus) m[iu]\w*(?: ben)?$/.test(son)) return "soru";
   if (/ekstre\w*/.test(son) && /(?:gelmis|geldi|cikmis|cikti|kesti|kesmis|kesilmis|kesildi)$/.test(son)) return "ekstre";
@@ -8676,7 +8682,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290429";
+const APP_VER = "202612290529";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
