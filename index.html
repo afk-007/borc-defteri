@@ -6606,6 +6606,13 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   // duyulan söz ve başkasının kartı: kayıt yazılmaz
   if (/\b(veriyor|dagitiyor|yapiyor|oluyor|diyor)(lar)?mus\b|\b(verecek|dagitacak|olacak)(lar)?mis\b/.test(n)) return R("Bunu duyduğunuz bir haber olarak anladım, kayıt yazmadım.");
   if (/^(bizim )?(komsu|kardes|arkadas|abi|abla|kuzen|amca|teyze|dayi|hala)(m|im|um)?(nun|nin|in|un)\b.*\bkart/.test(n)) return R("Başkasının kartından söz ettiğiniz için sizin kayıtlarınıza yazmadım.");
+  // kısa sorular: karta yatan, abonelik ve maaş günü, not sayısı, randevu saati, en yakın tatil
+  if (/kart\w* .*(ne kadar|kac lira) (yatirdim|odedim)/.test(n) && !matchAccount(n)) { const per = /gecen ay/.test(n) ? prevYm(ym(T)) : ym(T), L = S.tx.filter(t => t.kind === "odeme" && t.date.slice(0, 7) === per && (accById(t.accountId) || {}).type === "kart"); return R(ymLabel(per) + " döneminde kartlara " + money(r2(L.reduce((q, t) => q + t.amount, 0))) + " yatırdınız (" + L.length + " ödeme)."); }
+  if ((m = n.match(/^(\S+) (?:ne zaman|hangi gun|ayin kaci\w*) (?:cekiliyor|cekilecek|odenecek|kesiliyor|yenileniyor|yatacak|yatiyor)$/)) && !matchAccount(m[1])) { const L = S.recurring.filter(x => plainT(x.name).split(" ").some(y => y.length > 3 && m[1].startsWith(y.slice(0, 5)))); if (L.length) return R(L.map(x => x.name + ": her ayın " + x.day + ". günü, " + money(occAmount(x, ym(T)))).join("\n")); if (/^(netflix|spotify|youtube|disney|exxen|aidat|kira\w*|internet|abonelik)/.test(m[1])) return R("Kayıtlarda " + baslik(m[1]) + " için sabit ödeme yok. “" + baslik(m[1]) + " her ayın 5'inde 200 lira” derseniz eklerim."); }
+  if (/^maas (gunu|gunum) ne zaman$|^maas\w* ne zaman (yatacak|yatiyor)$/.test(n)) { const x = S.recurring.find(q => q.kind === "gelir" && /maas/.test(plainT(q.name))); return R(x ? "Maaş her ayın " + x.day + ". günü bekleniyor." : "Maaş günü kayıtlı değil. Menü → Maaş sayfasından ya da “maaşım her ayın 15'inde 30 bin” diyerek ekleyin."); }
+  if (/^(kac|kac tane) (notum|hatirlatmam|isim) var$/.test(n)) { const L = ntOpen(); return R("Açık " + L.length + " kayıt var" + (L.length ? ": " + L.slice(0, 6).map(x => x.title).join(", ") + "." : ".")); }
+  if (/(randevu|toplanti|bulusma)\w* (saat )?kacta$/.test(n)) { const gun = /yarin/.test(n) ? iso(addDays(T, 1)) : /bugun/.test(n) ? bugun : "", kok = n.match(/randevu|toplanti|bulusma/)[0], L = ntOpen().filter(x => x.date && (gun ? x.date === gun : x.date >= bugun) && (plainT(x.title).includes(kok) || kok === "randevu" && /disci|doktor|muayene/.test(plainT(x.title)))); return R(L.length ? L.slice(0, 3).map(x => x.title + ": " + fmtDY(parseISO(x.date)) + (x.time ? " saat " + x.time : ", saat yazılmamış")).join("\n") : "Bu tarife uyan bir randevu kayıtlı değil."); }
+  if (/^(en yakin |siradaki |bir sonraki )?(resmi )?tatil (ne zaman|hangi gun|kac gun sonra)$/.test(n)) { const H = {...UBGT, ...((S.rates && S.rates.holidays) || {})}, d = Object.keys(H).filter(x => x >= bugun).sort()[0]; return R(d ? "Sıradaki resmî tatil " + H[d] + ": " + fmtDY(parseISO(d)) + " (" + rel(parseISO(d), T) + ")." : "Takvimde sıradaki tatil görünmüyor."); }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8669,7 +8676,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290229";
+const APP_VER = "202612290329";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
