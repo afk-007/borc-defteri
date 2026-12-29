@@ -4201,12 +4201,28 @@ function docWords() {
 // ---------- belgeyi telefonda okuma: dosya dışarı çıkmaz (kitaplıklar uygulamanın kendi ocr/ klasöründen gelir) ----------
 const ocrURL = f => new URL("ocr/" + f, location.href).href;
 let ocrW = null, ocrIdle = 0;
+/* Fotoğraf okumadan önce hazırlanır: küçükse büyütülür, eğikse düzeltilir. Hepsi telefonda; olmazsa görsel olduğu gibi okunur. */
+async function ocrHazirla(img) {
+  try {
+    if (!window.createImageBitmap || !(img instanceof Blob)) return img;
+    const b = await createImageBitmap(img); let W = Math.min(2400, Math.max(1800, b.width)), H = Math.round(b.height * W / b.width); if (H > 4096) { W = Math.round(W * 4096 / H); H = 4096; }
+    const kw = 500, kh = Math.max(1, Math.round(b.height * kw / b.width)); if (kh > 3000) return img;
+    const s = document.createElement("canvas"); s.width = kw; s.height = kh; const sg = s.getContext("2d", {willReadFrequently:true}); if (!sg) return img; sg.drawImage(b, 0, 0, kw, kh); const d = sg.getImageData(0, 0, kw, kh).data;
+    const gri = new Float32Array(kw * kh); for (let i = 0; i < kw * kh; i++) gri[i] = .3 * d[i * 4] + .6 * d[i * 4 + 1] + .1 * d[i * 4 + 2];
+    const P = []; for (let y = 1; y < kh - 1; y++) for (let x = 1; x < kw - 1; x++) { const i = y * kw + x; if (Math.abs(gri[i + kw] - gri[i - kw]) > 40) P.push(x, y); }
+    // satırlar yataylaştığında satır toplamlarının karesi en büyük olur
+    const puan = a => { const t = Math.tan(a * Math.PI / 180), h = new Float64Array(kh * 3); for (let i = 0; i < P.length; i += 2) h[Math.round(P[i + 1] - P[i] * t) + kh]++; let q = 0; for (const v of h) q += v * v; return q; };
+    const p0 = puan(0); let en = 0, ep = p0; for (let a = -18; a <= 18; a += .5) { const q = puan(a); if (q > ep) { ep = q; en = a; } } if (P.length < 200 || ep < p0 * 1.15) en = 0;
+    const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = "high"; g.translate(W / 2, H / 2); g.rotate(-en * Math.PI / 180); g.drawImage(b, -W / 2, -H / 2, W, H); if (b.close) b.close();
+    return await new Promise(r => c.toBlob(x => r(x || img), "image/png"));
+  } catch (e) { return img; }
+}
 async function ocrImage(img) {
   clearTimeout(ocrIdle);
   if (!ocrW) ocrW = import(ocrURL("tesseract.js")).then(m => (m.default || m).createWorker("tur", 1, {workerPath:ocrURL("tesseract-worker.js"), corePath:ocrURL("tesseract-core.js"), langPath:ocrURL("").replace(/\/$/, ""), workerBlobURL:false, gzip:true, errorHandler:() => {}}));
   try {
     const w = await ocrW; await w.setParameters({tessedit_pageseg_mode:"4", preserve_interword_spaces:"0"});
-    const {data} = await w.recognize(img); return {text:data.text || "", conf:+data.confidence || 0};
+    const {data} = await w.recognize(await ocrHazirla(img)); return {text:data.text || "", conf:+data.confidence || 0};
   } catch (e) { ocrStop(); throw e; }
   finally { clearTimeout(ocrIdle); ocrIdle = setTimeout(ocrStop, 90000); }
 }
@@ -6109,7 +6125,7 @@ async function sendDoc(file) {
   if (!pdf && !/^image\//.test(file.type)) return toast("Fotoğraf ya da PDF seçin.");
   if (pdf && file.size > 12e6) return toast("PDF 12 MB'tan büyük; sayfa sayısını azaltıp yeniden deneyin.");
   if (pdf && await pdfEncrypted(file)) { S.chat.push({role:"bot", text:"Bu PDF şifreli, okuyamam. Bankalar ekstre şifresini genelde TC kimlik no ya da doğum tarihinden yapar. PDF'i telefonda açıp şifreyi girin, sonra Paylaş / Yazdır → “PDF olarak kaydet” ile şifresiz bir kopya oluşturup onu gönderin."}); chatSave(); renderChat(); return; }
-  let blob = file; try { if (!pdf) blob = await shrinkImage(file); } catch (e) { return toast(e.message); }
+  let blob = file; try { if (!pdf) blob = await shrinkImage(file, 2400, 0.86); } catch (e) { return toast(e.message); }
   const id = uid(), mime = pdf ? "application/pdf" : "image/jpeg";
   try { await docPut(id, {blob, pdf, mime, at:Date.now()}); } catch (e) { toast("Fotoğraf cihaza kaydedilemedi; yine de okunuyor."); }
   const b64 = await blobB64(blob);
@@ -6776,13 +6792,13 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
    Trafik cezasında erken ödeme: tebliğden itibaren bir ay içinde yüzde 25 indirim. Kural değişirse buradan düzeltilir. */
 const CEZA_INDIRIM = {oran:.25, ay:1};
 const AYLAR_TR = ["ocak", "subat", "mart", "nisan", "mayis", "haziran", "temmuz", "agustos", "eylul", "ekim", "kasim", "aralik"];
-function blgTarih(x) { let m = String(x).match(/(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4}|\d{2})/); if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; if (+m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return iso(new Date(y, +m[2] - 1, +m[1])); }
+function blgTarih(x) { x = String(x).replace(/(\d{1,2}\s?[./-]\s?\d{1,2}\s?[./-])\s?2\s?0\s?(\d)\s?(\d)(?!\d)/g, "$120$2$3"); let m = String(x).match(/(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4}|\d{2})/); if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; if (+m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 && y >= today().getFullYear() - 3 && y <= today().getFullYear() + 6) return iso(new Date(y, +m[2] - 1, +m[1])); }
   m = norm(x).match(new RegExp("(\\d{1,2})\\s+(" + AYLAR_TR.join("|") + ")(?:\\s+(\\d{4}))?")); if (m) { const T = today(), k = AYLAR_TR.indexOf(m[2]); let d = new Date(m[3] ? +m[3] : T.getFullYear(), k, +m[1]); if (!m[3] && d < addDays(T, -60)) d = new Date(T.getFullYear() + 1, k, +m[1]); return iso(d); } return ""; }
 const blgSayi = "(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)";
 // etiketten hemen sonraki (aynı ya da alt satırdaki) tutar; etiketler öncelik sırasıyla
 function blgTutar(n, etiketler) { for (const e of etiketler) { const m = n.match(new RegExp("(?:" + e + ")[^\\d\\n]{0,30}\\n?[^\\d\\n]{0,12}" + blgSayi + "(?![\\d./-])")); if (m) { const v = parseTRNumber(m[1]); if (v > 0 && v < 1e8) return r2(v); } }
   const L = [...n.matchAll(new RegExp(blgSayi + "\\s*(?:tl|try|₺|lira)", "g"))].map(m => parseTRNumber(m[1])).filter(v => v > 0 && v < 1e8); return L.length === 1 || L.length && new Set(L).size === 1 ? r2(L[0]) : 0; }
-function blgEtiketTarih(n, etiketler) { for (const e of etiketler) { const m = n.match(new RegExp("(?:" + e + ")[^\\n]{0,30}?\\n?[^\\n]{0,8}?(\\d{1,2}\\s*[./-]\\s*\\d{1,2}\\s*[./-]\\s*\\d{2,4}|\\d{1,2}\\s+(?:" + AYLAR_TR.join("|") + ")(?:\\s+\\d{4})?)")); if (m) { const d = blgTarih(m[1]); if (d) return d; } } return ""; }
+function blgEtiketTarih(n, etiketler) { for (const e of etiketler) { const m = n.match(new RegExp("(?:" + e + ")[^\\n]{0,30}?\\n?[^\\n]{0,8}?(\\d{1,2}\\s*[./-]\\s*\\d{1,2}\\s*[./-]\\s*(?:2\\s?0\\s?\\d\\s?\\d|\\d{2,4})|\\d{1,2}\\s+(?:" + AYLAR_TR.join("|") + ")(?:\\s+\\d{4})?)")); if (m) { const d = blgTarih(m[1]); if (d) return d; } } return ""; }
 function cezaIndirim(tutar, teblig) { return {tutar:r2(tutar * (1 - CEZA_INDIRIM.oran)), son:iso(addMonths(parseISO(teblig), CEZA_INDIRIM.ay))}; }
 function cezaKaydi(tutar, teblig, plaka, varsayildi) {
   const ind = cezaIndirim(tutar, teblig), ad = "Trafik cezası" + (plaka ? " " + plaka : "");
@@ -7544,7 +7560,7 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { stx = stmtParse(await docText(doc)); } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const dt = await docText(doc), b = belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = !doc.pdf && (b.actions || []).length ? {...b, reply:b.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
@@ -8789,7 +8805,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291037";
+const APP_VER = "202612291122";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
