@@ -6823,6 +6823,11 @@ function ekSoz(n, R) {
 }
 // "100 liranın 3'te biri": sayı düzelticiye uğramadan yanıtlanır, hiçbir şey yazmaz
 function kesirSor(t) { const m = plainBelge(t).match(/^\s*(\d[\d.]*)(?: (?:lira|tl)\w*)? (\d+) ?['’]?(?:te|ta|de|da) (\d+|biri|ikisi|ucu)(?: ?(?:ne|kac)(?: kadar| eder)?)?\s*\??$/); if (!m || !+m[2]) return null; const v = parseTRNumber(m[1]), pay = {biri:1, ikisi:2, ucu:3}[m[3]] || +m[3]; return {reply:money(r2(v * pay / +m[2])) + ".", actions:[]}; }
+/* Taksit söyleyişleri tek biçime çevrilir: "3 ay taksitle", "taksit sayısı 3", "üçe böldürdüm", "aylık 2000'den 3 taksit", "3 x 2000" */
+function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "altıya":6, "yediye":7, "sekize":8, "dokuza":9, "ona":10, "on ikiye":12}, sayi = x => parseTRNumber(x);
+  t = t.replace(/(\d{1,2}) ay(?:a|lık)? taksit/giu, "$1 taksit").replace(/taksit sayısı (\d{1,2})(?!\d)/giu, "$1 taksit").replace(/(?<!\p{L})(on ikiye|ikiye|üçe|dörde|beşe|altıya|yediye|sekize|dokuza) böl(?:dür|dürdüm|üp|dürttüm)\p{L}*/giu, (q, k) => S1[k.toLocaleLowerCase("tr")] + " taksit");
+  t = t.replace(/aylık (\d[\d.,]*)(?: ?(?:lira|tl))?(?:['’]?(?:dan|den)| liradan)? (\d{1,2}) taksit/giu, (q, a, k) => String(r2(sayi(a) * +k)).replace(".", ",") + " lira " + k + " taksit");
+  return t.replace(/(?<![\d.,])(\d{1,3}) ?[x×*] ?(\d[\d.,]*)(?: ?(?:lira|tl))?(?![\d])/giu, (q, k, a) => String(r2(+k * sayi(a))).replace(".", ",") + " lira"); }
 function faturaGun(t) { const n = norm(t); let m; if ((m = n.match(/\bayin (\d{1,2})/))) { const T = today(); let d = dateInMonth(T.getFullYear(), T.getMonth(), +m[1]); if (d < T) d = dateInMonth(T.getFullYear(), T.getMonth() + 1, +m[1]); return iso(d); } return trackDateIn(n) || (gunBul(n) || {}).date || ""; }
 function zEk(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n, T = today(), R = (reply, actions, applied) => ({reply, actions, applied:applied ? [].concat(applied) : undefined}); let m; if (!n) return null;
@@ -7391,6 +7396,7 @@ async function askCore(text, doc, re) {
   const offline = navigator.onLine === false; let netFail = offline;
   if (fuel && fuel.reply) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = fuel.reply; chatSave(); renderChat(); return; }
   let bagR = null;
+  if (!doc && !full.includes("\n")) text = taksitSoz(text);
   if (!doc && !full.includes("\n")) text = text.replace(/(?<!\p{L})(lra|lria|lir)(?!\p{L})/giu, "lira").replace(/(?<!\p{L})fatur[sş]?[ıi]?(?!\p{L})/giu, "faturası").replace(/(?<!\p{L})nekadar(?!\p{L})/giu, "ne kadar").replace(/(?<!\p{L})yat(?:rd[ıi]m|ird[ıi]m|ırdm)(?!\p{L})/giu, "yatırdım").replace(/^((?!.*(?:sam|sem)(?!\p{L})).*\d.*?)[\s,]+tamam m[ıi]\s*\??$/iu, "$1");
   if (!doc) { // önce yazım ve şive düzeltilir, sonra telefonun kendi bilgisi denenir
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
@@ -8682,7 +8688,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290529";
+const APP_VER = "202612290726";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
