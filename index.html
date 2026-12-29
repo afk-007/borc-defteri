@@ -6733,6 +6733,21 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if (/gecen ay\w* maas\w*/.test(n) && soru) { const per = prevYm(ym(T)), L = S.tx.filter(t => INC_KINDS.has(t.kind) && t.date.slice(0, 7) === per && /maas/.test(plainT(t.desc || ""))); return R(L.length ? ymLabel(per) + " maaş: " + money(r2(L.reduce((q, t) => q + t.amount, 0))) + "." : ymLabel(per) + " döneminde maaş kaydı yok."); }
   if (/sigorta\w* .*ne zaman (yenilen|bitiyor|bitecek)/.test(n)) { const L = (S.tracks || []).filter(t => /sigorta|kasko|dask|police/.test(plainT(t.name))); if (L.length) return R(L.map(t => t.name + ": " + fmtDY(trackNext(t, T))).join("\n")); return R("Kayıtlarda sigorta tarihi yok. “Kasko 14 haziranda bitiyor” derseniz takibe alırım."); }
   if ((m = s.match(/^(\d+) ([a-z]+) sattim tanesi (\d[\d.,]*)( lira| tl)?$/)) && !(S.stok || []).some(p => plainT(p.ad).startsWith(m[2].slice(0, 4)))) return R("Stokta “" + m[2] + "” yok, bir şey yazmadım. Önce “stoğa 20 " + m[2] + " ekle, tanesi … lira” deyin ya da parayı “kasaya " + nf0.format(+m[1] * parseTRNumber(m[3])) + " lira girdi” diye kaydedin.");
+  // kişiyle borcun yönü: kim kime borçlu, sözün kuruluşundan
+  if (!soru && !/kart|hesab|fatura|taksit|kredi/.test(n)) {
+    const SAY = "(\\d[\\d.,]*)( bin)?(?: lira\\w*| tl)?", KURAL = [
+      ["^(\\S+?)(?:e|a|ye|ya) " + SAY + " (?:verdim borc|borc verdim|odunc verdim|elden verdim geri alacagim)$", "borc_ver"],
+      ["^(\\S+?)(?:e|a|ye|ya) (?:odunc|borc) " + SAY + " verdim$", "borc_ver"],
+      ["^(\\S+) benden (?:borc |odunc )?" + SAY + " (?:borc |odunc )?aldi$", "borc_ver"],
+      ["^(\\S+) bana " + SAY + " borclandi$", "borc_ver"],
+      ["^(\\S+?)(?:de|da|te|ta) " + SAY + " (?:lira)?(?:m|param) var$", "borc_ver"],
+      ["^(\\S+?)(?:e|a|ye|ya) " + SAY + " (?:borcum var|borclandim|borcluyum)$", "borc_al"],
+      ["^(\\S+) bana " + SAY + " (?:borc|odunc) verdi$", "borc_al"],
+      ["^(\\S+?)(?:dan|den|tan|ten) (?:odunc|borc) " + SAY + " aldim$", "borc_al"],
+      ["^(\\S+?)(?:dan|den|tan|ten) " + SAY + " (?:odunc|borc) aldim$", "borc_al"],
+      ["^(\\S+?)(?:in|un|nin|nun) bende " + SAY + "(?: lira)?s[ıi] var$", "borc_al"]];
+    for (const [re, pk] of KURAL) { const q = s.match(new RegExp(re)); if (!q) continue; const k = ekKisi(q[1]); if (!k) continue; const v = say(q[2], q[3]); if (!(v > 0)) continue; const ad = k.p ? k.p.name : ekAd(text, q[1]), acc = /\b(nakit|elden|kasadan|kasaya)\b/.test(n) ? kasa : null;
+      return R(ad + ": " + money(v) + (pk === "borc_ver" ? " size borçlu diye yazdım." : " borcunuz olarak yazdım."), [{op:"person_tx", personName:ad, pkind:pk, accountId:acc ? acc.id : null, amount:v, date:parseDate(n)}]); } }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8821,7 +8836,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291229";
+const APP_VER = "202612291329";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
