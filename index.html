@@ -6613,6 +6613,12 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if (/^(kac|kac tane) (notum|hatirlatmam|isim) var$/.test(n)) { const L = ntOpen(); return R("Açık " + L.length + " kayıt var" + (L.length ? ": " + L.slice(0, 6).map(x => x.title).join(", ") + "." : ".")); }
   if (/(randevu|toplanti|bulusma)\w* (saat )?kacta$/.test(n)) { const gun = /yarin/.test(n) ? iso(addDays(T, 1)) : /bugun/.test(n) ? bugun : "", kok = n.match(/randevu|toplanti|bulusma/)[0], L = ntOpen().filter(x => x.date && (gun ? x.date === gun : x.date >= bugun) && (plainT(x.title).includes(kok) || kok === "randevu" && /disci|doktor|muayene/.test(plainT(x.title)))); return R(L.length ? L.slice(0, 3).map(x => x.title + ": " + fmtDY(parseISO(x.date)) + (x.time ? " saat " + x.time : ", saat yazılmamış")).join("\n") : "Bu tarife uyan bir randevu kayıtlı değil."); }
   if (/^(en yakin |siradaki |bir sonraki )?(resmi )?tatil (ne zaman|hangi gun|kac gun sonra)$/.test(n)) { const H = {...UBGT, ...((S.rates && S.rates.holidays) || {})}, d = Object.keys(H).filter(x => x >= bugun).sort()[0]; return R(d ? "Sıradaki resmî tatil " + H[d] + ": " + fmtDY(parseISO(d)) + " (" + rel(parseISO(d), T) + ")." : "Takvimde sıradaki tatil görünmüyor."); }
+  // az önce yazılan kaydı sonradan düzeltme: "akbankla ödemiştim", "nakit vermiştim aslında", "dünkü bu", "taksitli aldım 3 taksit"
+  { const son = [...S.chat].filter(q => !q.pending && q.role === "bot").pop(), y = son && !son.undone && son.applied && [...son.applied].reverse().find(q => q.op === "add" || q.op === "txedit"), t = y && S.tx.find(q => q.id === (y.op === "add" ? y.tx.id : y.now.id));
+    if (t && !/\d ?(lira|tl)/.test(s)) { const ed = (soz, o) => R(soz + " (" + (t.desc || catOf(t)).slice(0, 40) + ")", [{op:"edit_tx", txId:t.id, ...o}]);
+      if (/\b(odemistim|vermistim|odedim aslinda|odemistik|cekmistim)( aslinda)?$/.test(n)) { const h2 = /\bnakit|elden|cebimden|kasadan/.test(n) ? S.accounts.find(q => q.type === "nakit") : matchAccount(n); if (h2 && h2.type !== "kredi") return h2.id === t.accountId ? R("Kayıt zaten " + kisa(h2) + " hesabında.") : ed("Hesabını " + accName(h2) + " yaptım.", {accountId:h2.id}); }
+      if (/^(o )?(dunku|dunku bu|dunku o|bu dunku\w*)( bu| o)?$/.test(n)) return ed("Tarihini dün yaptım.", {date:iso(addDays(T, -1))});
+      if ((m = s.match(/^taksitli (?:aldim|aldik|olacak|olacakti) (\d{1,2}) taksit$|^taksitliydi (\d{1,2})(?: taksit)?$/))) return ed((m[1] || m[2]) + " taksit yaptım.", {installments:+(m[1] || m[2])}); } }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8688,7 +8694,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290726";
+const APP_VER = "202612290829";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
