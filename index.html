@@ -4305,7 +4305,21 @@ async function geminiPriv(text, doc, extra) {
   }
   const box = maskBox(), body = privPrompt(box, text, doc) + (extra ? box.names(box.amounts(box.ids(extra))) : "");
   const res = await gemini(doc ? {text:body, media:[{mime:doc.mime, b64:doc.b64}]} : body);
-  return res && typeof res === "object" ? box.back(res) : res;
+  return res && typeof res === "object" ? (doc ? box.back(res) : gemKoru(text, box.back(res))) : res;
+}
+/* Gemini yanlış işlem döndürebilir: soru, varsayım, olumsuz ve haber cümlesinde hiçbir kayıt değişmez;
+   silme ve bakiye eşitleme yalnız cümlede açıkça istenmişse yapılır. */
+function gemKoru(text, res) {
+  const n = plainT(text), rica = /\b(yaz|kaydet|ekle|sil|gir|yap|iptal et|hatirlat|not al|al|isle|degistir|duzelt)\w* m[iu]s[iu]n/.test(n);
+  const soru = !rica && (/\?\s*$/.test(text) || /\b(m[iu]|m[iu]y[iu]m|m[iu]y[iu]z|m[iu]s[iu]n(iz)?|sence|acaba|nasil|neden|niye|mantikli|diyelim|ne olur|ne olurdu|yorumlarsin|anlatir|ne dersin)\b/.test(n) || /\b\w{2,}(sam|sem|saydi|seydi|saydim|seydim)\b/.test(n.replace(/\b(aksam|kasam|yatsam)\b/g, "x")) || /\b(olsaydi|olsa)\b/.test(n));
+  const olumsuz = /\b\w{2,}(ma|me)(dim|dik|di|mistim|misim|yacagim|yecegim)\b|\b(degil|yapma|yazma|kaydetme|ekleme|silme)$/.test(n.replace(/\b(yardim|adim|evladim)\b/g, "x")) && !/\d/.test(n);
+  const haber = /\b\w{2,}(mis|mus)(lar|ler)?$/.test(n.replace(/\b(gelmis|yatmis|odenmis|kesilmis|cekilmis|yemis|dolmus|gumus|altmis|yetmis)\b/g, "x")) && !/\d ?(lira|tl)/.test(n);
+  const sil = /\b(sil|siler|silin|iptal|kaldir|vazgec|cikar)/.test(n) && !/\b(silme|iptal etme|kaldirma)\b/.test(n);
+  const tut = a => !(soru || olumsuz || haber) && (!/^(delete|reconcile|delete_|remove)/.test(String(a.op)) || sil || /reconcile/.test(a.op) && /\b(limit|bakiye|borc|kasa|kullanilabilir|puan)/.test(n));
+  const onceki = (res.actions || []).length + (res.choices || []).length, actions = (res.actions || []).filter(a => a && tut(a)), choices = soru || olumsuz || haber ? [] : (res.choices || []).filter(c => c && (c.actions || []).every(tut));
+  if (actions.length + choices.length === onceki) return res;
+  const iddia = /(yapt[ıi]m|ekledim|sildim|kaydettim|güncelledim|değiştirdim|yazdım|iptal ettim|eşitledim)/i.test(res.reply || "");
+  return {...res, actions, choices, reply:(iddia || !res.reply ? "" : res.reply + " ") + (actions.length ? "" : "Hiçbir kaydı değiştirmedim.")};
 }
 // aynı kalıptaki cümle daha önce öğrenildiyse Gemini'ye hiç sorulmaz (tarih sözü geçenler hariç)
 function recallExact(text) {
@@ -8698,7 +8712,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290937";
+const APP_VER = "202612290948";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
