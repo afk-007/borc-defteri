@@ -1715,7 +1715,13 @@ function ntParts(text) { // cümleden yer, tarih, saat, tekrar, hatırlatma sür
   else if ((m = norm(t).match(/\bher (gun|hafta|ay(?:in)?|yil|sene)\b/))) { repeat = m[1] === "gun" ? "daily" : m[1] === "hafta" ? "weekly" : /^ay/.test(m[1]) ? "monthly" : "yearly"; if (repeat === "monthly") { const g = norm(t).slice(m.index).match(/^her ayi?n?\s*(\d{1,2})(?:\s*['’]?\s*(?:s?i|s?u|n?[iu]n?)?(?:de|da|nde|nda)?)?\b/); if (g && +g[1] <= 31) { let d = dateInMonth(today().getFullYear(), today().getMonth(), +g[1]); if (d < today()) d = dateInMonth(today().getFullYear(), today().getMonth() + 1, +g[1]); date = iso(d); cut(m.index, g[0].length); } else cut(m.index, m[0].length); } else cut(m.index, m[0].length); }
   if (repeat === "none" && /\bher (sabah|aksam|gece|ogle\w*|ikindi)\b/.test(norm(text))) { repeat = "daily"; cutRe(/(?<!\p{L})her(?:\s+(?:sabah|akşam|aksam|gece|öğle\p{L}*|ogle\p{L}*|ikindi))?(?!\p{L})/u); }
   if (!date) {
-    const ns = norm(t); date = ntISO(trackDateIn(ns)) || "";
+    // "yarından sonraki gün", "gelecek ayın 5inde", "ayın sonunda"
+    { const Y = today(), al = (re, d) => { const q = t.match(re); if (q && !date) { date = iso(d(q)); cut(q.index, q[0].length); } };
+      al(/yarından sonraki gün|yarindan sonraki gun/u, () => addDays(Y, 2));
+      al(/(?:gelecek|önümüzdeki|onumuzdeki|öbür|obur) ay(?:ın|in)?\s+(\d{1,2})(?!\d)\s*['’]?(?:\p{L}{1,4})?/u, q => dateInMonth(Y.getFullYear(), Y.getMonth() + 1, +q[1]));
+      al(/(?:gelecek|önümüzdeki|onumuzdeki) ay(?:ın|in)? (?:sonu\p{L}*)/u, () => new Date(Y.getFullYear(), Y.getMonth() + 2, 0));
+      al(/(?<!\p{L})ay(?:ın|in)? sonu(?:nda|na)?(?!\p{L})/u, () => new Date(Y.getFullYear(), Y.getMonth() + 1, 0)); }
+    const ns = norm(t); if (!date) date = ntISO(trackDateIn(ns)) || "";
     if (/haftaya bugun/.test(ns)) date = iso(addDays(today(), 7));
     if (!date && /(^|\s)bu (aksam|sabah|gece|ogle\w*)(\s|$)/.test(norm(String(text)))) date = iso(today());
     if (!date && /(^|\s)bugun(\s|$)/.test(ns)) date = iso(today());
@@ -8815,7 +8821,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291129";
+const APP_VER = "202612291229";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
