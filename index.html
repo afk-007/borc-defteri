@@ -6601,6 +6601,8 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if (/\b(kasa\w*|nakit\w*|param)\b.*\byeter mi\b.*fatura|fatura\w* .*\b(kasa\w*|param|nakit)\b.*yeter mi/.test(n)) { const c = computeAll().cash, L = (S.bills || []).filter(b => !b.paid && b.dir !== "alacak" && dayDiff(T, parseISO(b.due)) <= 30), top = r2(L.reduce((q, b) => q + +b.amount, 0)); return R("Kasada " + money(c) + ", 30 gün içindeki faturalar " + money(top) + (c >= top ? ". Yeter, " + money(r2(c - top)) + " artar." : ". Yetmez, " + money(r2(top - c)) + " eksik.")); }
   if (/litre(si)? .*(kaca|kac liraya|ne kadara) (geldi|gelmis|denk geld\w*)/.test(n)) { const t = S.tx.filter(q => /\d+ ?(litre|lt)/.test(plainT(q.desc || "")) || q.fuel && q.fuel.liters).sort((a, b) => (b.created || 0) - (a.created || 0))[0]; const l = t && ((t.fuel && t.fuel.liters) || +((plainT(t.desc).match(/(\d+(?:[.,]\d+)?) ?(?:litre|lt)/) || [])[1] || "0").replace(",", ".")); if (l > 0) return R("Son yakıtta " + nfP.format(l) + " litre " + money(t.amount) + ": litresi " + money(r2(t.amount / l)) + "."); }
   if (/^(ilk|siradaki|bir sonraki) taksit\w* (ne zaman|hangi gun)/.test(n)) { const son = [...S.chat].reverse().find(q => q.role === "bot" && !q.pending && q.applied && q.applied.some(y => y.op === "add")), a = son && son.applied.find(y => y.op === "add"), t = a && S.tx.find(q => q.id === a.tx.id), ac = t && accById(t.accountId); if (t && +t.installments > 1 && ac && ac.type === "kart") { const c = computeAll().by[ac.id]; return R("İlk taksit " + money(r2(t.amount / t.installments)) + ", " + kisa(ac) + " ekstresine girer; son ödeme " + fmtDY(c.due) + " ya da ondan sonraki dönemdir. Kesin günü ekstreden kontrol edin."); } }
+  // dilek ve niyet: limit, bütçe, bakiye değiştirilmez; nasıl yapılacağı söylenir
+  if (/\b(limit\w*|butce\w*|bakiye\w*)\b.*\b(istiyorum|isterim|istiyoruz|iyi olurdu|olsa\w*|dusunuyorum)\b|^keske\b.*\b(limit|butce|bakiye)/.test(n) && !/hatirlat|not al/.test(n)) return R("Bunu dilek olarak anladım, hiçbir şeyi değiştirmedim. Kaydetmemi isterseniz kesin söyleyin: “… limiti 100 bin yap” ya da “market için aylık 8 bin bütçe koy”. Bankadaki limit artışını yalnız banka yapar.");
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8664,7 +8666,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290029";
+const APP_VER = "202612290129";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
