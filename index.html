@@ -1548,6 +1548,7 @@ function localTrack(text) {
   if (/\d\s*(tl\b|₺|lira)/.test(s)) return null; // tutarlı olan fatura/borçtur
   const asked = /takibe|takipe|takip(?: listesine)?\s*(al|ekle|et\b|kaydet)/.test(s);
   const doc = /muayene|kimlik|ehliyet|pasaport|vize|sigorta|kasko|police|ruhsat/.test(s) && /bitecek|bitiyor|dolacak|doluyor|bitis|sona er|gecerlilik/.test(s);
+  if (doc) text = text.replace(/\s+(?:unutturma|unutma|hatırlat|hatirlat)\p{L}*\s*$/iu, "").replace(/(pasaport|ehliyet|kimlik)(?:um|üm|im|ım)(?!\p{L})/giu, "$1");
   if (!asked && !doc) return null;
   const date = trackDateIn(s), name = trackName(text);
   if (!date) return asked ? {reply:"Takibe almam için tarihi de yazın. Örnek: “Araç muayenesi 15.03.2027 takibe al”.", actions:[]} : null;
@@ -6673,7 +6674,7 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   // karta elden ödeme: para kasadan düşer
   if (!soru && kasa && /\b(nakit|nakitle|elden|cebimden)\b/.test(n) && /\b(yatirdim|odedim|odeme yaptim)$/.test(n) && !/borc (verdim|aldim)|fatura|taksit/.test(n)) { const k = matchAccount(s.replace(/\b(nakit|nakitle|elden|cebimden)\b/g, " ").replace(/\bodeme yaptim\b/, "odedim")), q = s.match(/(\d[\d.,]*)( bin)?/); if (k && k.type === "kart" && q) { const v = say(q[1], q[2]); if (v > 0) return R(money(v) + " nakit, kasadan " + kisa(k) + " kartına ödeme yazdım.", [{op:"transfer", fromAccountId:kasa.id, toAccountId:k.id, amount:v, date:parseDate(n)}]); } }
   // bölümler: takip listesi ve silme, yapılacak ekleme, hedef, stok adedi, otel elektriği, bu ayın geliri
-  if (/^takip(ler(im|imiz)?|te neler var| listesi)( neler| ne| goster)?$/.test(n)) { const L = (S.tracks || []).map(t => ({t, d:trackNext(t, T)})).sort((a, b) => a.d - b.d); return R(L.length ? "Takipte " + L.length + " iş var:\n" + L.slice(0, 12).map(x => "• " + x.t.name + ": " + fmtDY(x.d) + " (" + rel(x.d, T) + ")").join("\n") : "Takipte kayıt yok."); }
+  if (/^takip(ler(im|imiz)?|te neler var| listesi)( neler| ne| goster)?$|^takipte ne var( ne yok)?$/.test(n)) { const L = (S.tracks || []).map(t => ({t, d:trackNext(t, T)})).sort((a, b) => a.d - b.d); return R(L.length ? "Takipte " + L.length + " iş var:\n" + L.slice(0, 12).map(x => "• " + x.t.name + ": " + fmtDY(x.d) + " (" + rel(x.d, T) + ")").join("\n") : "Takipte kayıt yok."); }
   if ((m = n.match(/^(.+?) takib\w* (sil|kaldir|iptal et)$|^(.+?)(?:y?[iu])? takipten (cikar|sil|kaldir)$/))) { const q = (m[1] || m[3] || "").split(" ")[0], L = (S.tracks || []).filter(t => q.length > 2 && plainT(t.name).includes(q.slice(0, 5))); if (L.length === 1) return R("Takipten sildim: " + L[0].name + ".", [{op:"delete_track", trackId:L[0].id}]); return R(L.length ? "Birden çok takip uyuyor: " + L.map(t => t.name).join(", ") + ". Tam adını söyleyin." : "Takipte böyle bir kayıt yok, bir şey silmedim."); }
   if ((m = text.trim().match(/^(?:yapılacaklar|yapilacaklar|yapılacak|yapilacak)(?:\s+listesine)?\s+(.+?)\s+(?:ekle|yaz)$/iu))) return R("Yapılacaklara ekledim: " + baslik(m[1]) + ".", [{op:"add_note", kind:"todo", title:baslik(m[1])}]);
   if (!soru && (m = s.match(/^(\S+(?: \S+)?) hedefi (\d[\d.,]*)( bin| milyon)?(?: lira| tl)?( .*)?$/)) && !/sil|kaldir|ekle|ne kadar|kac/.test(n)) { const ad = baslik(text.trim().split(/\s+hedefi\s+/iu)[0]).slice(0, 40), v = parseTRNumber(m[2]) * (m[3] === " bin" ? 1000 : m[3] ? 1e6 : 1), t = trackDateIn(norm(text)) || hedefTarih(n); if (v > 0 && !(S.hedef || []).some(x => plainT(x.ad) === plainT(ad))) { const id = uid(), x = mset("hedef", id, {id, ad, tutar:v, birikti:0, tarih:t || "", log:[]}, "Hedef: " + ad); return R("“" + ad + "” hedefi: " + dTL(v) + (t ? ", " + fmtDY(parseISO(t)) + " tarihine kadar." : "."), null, x); } }
@@ -6689,6 +6690,17 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if (!soru && (m = n.match(/^(?:arac )?(muayene|egzoz|trafik sigortasi|kasko|dask)\w* (\d{1,2} (?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)\w*)$/))) { const d = trackDateIn(norm(text)); if (d) { const ad = {muayene:"Araç muayenesi", egzoz:"Egzoz ölçümü", "trafik sigortasi":"Trafik sigortası", kasko:"Kasko", dask:"DASK"}[m[1]]; return R(ad + " takibe alındı: " + fmtDY(parseISO(d)) + ".", [{op:"add_track", name:ad, date:d, cat:trackCat(norm(ad)), repeat:"yearly", remind:15}]); } }
   if ((m = text.trim().match(/^(?:yeni )?kategori ekle[:\s]+(.{2,30})$/iu))) return R("“" + baslik(m[1]) + "” kategorisini ekledim.", [{op:"add_category", name:baslik(m[1])}]);
   if (soru && /ne (kadar )?harca\w*/.test(n)) { const k = (S.extraCats || []).find(c => plainT(c).split(" ").every(w => n.split(" ").some(q => q.startsWith(w.slice(0, 5))))); if (k) { const per = /gecen ay/.test(n) ? prevYm(ym(T)) : ym(T), L = S.tx.filter(t => t.category === k && EXP_KINDS.has(t.kind) && t.date.slice(0, 7) === per); return R(ymLabel(per) + " " + k + ": " + money(r2(L.reduce((q, t) => q + t.amount, 0))) + " (" + L.length + " kayıt)." + (L.length ? "" : " Kayda bu kategoriyi vermek için “kategorisi " + k.toLocaleLowerCase("tr") + " olsun” deyin.")); } }
+  // son notu sil, not defteri, listeye yaz, liste sayısı, hedef ve hesap listesi, en çok harcanan kart, geçen ayın maaşı
+  if (/^(en )?son (notumu|notu|hatirlatmami|hatirlatmayi|randevumu|randevuyu) (sil|iptal et|kaldir)$/.test(n)) { const L = ntAll().slice().sort((a, b) => (b.created || 0) - (a.created || 0)), x = L[0]; return R(x ? "Sildim: " + x.title + "." : "Kayıtlı not yok, bir şey silmedim.", x ? [{op:"delete_note", noteId:x.id}] : undefined); }
+  if ((m = text.trim().match(/^not (?:defterine|defterime|olarak)\s+(?:yaz|ekle|al)\s*[:,]?\s*(.{3,})$/iu))) return R("Notlara yazdım: " + baslik(m[1]) + ".", [{op:"add_note", kind:"note", title:baslik(m[1])}]);
+  if ((m = text.trim().match(/^(?:markete|bakkala|pazara) gidince\s+(.+?)\s+alacağım\s*(?:,)?\s*(?:listeye|alışveriş listesine)?\s*(?:yaz|ekle)$/iu))) { const it = ekUrun(m[1]); return R("Alınacaklar listesine yazdım: " + it.join(", ") + ".", null, zAlinacak(it)); }
+  if (/^(alisveris )?liste(de|mde|sinde) kac (tane )?(urun |sey )?(var|kaldi)$/.test(n)) { const l = (S.lists || []).find(x => x.ad === "Alınacaklar"), a = l ? l.items.filter(x => !x.done) : []; return R(a.length ? "Listede " + a.length + " ürün var: " + a.map(x => x.t).join(", ") + "." : "Alınacaklar listeniz boş."); }
+  if (/^hedef(ler)?(im|imi|imiz)? (goster|neler|listele|ne durumda)$/.test(n)) { const H = S.hedef || []; return R(H.length ? H.map(hedefSoz).join("\n") : "Birikim hedefi yok."); }
+  if (/^(tum |butun )?hesaplar(im|imi)? (goster|neler|listele|say)$/.test(n)) return R(S.accounts.length + " hesap: " + S.accounts.map(kisa).join(", ") + ".");
+  if (/en (cok|fazla) harca\w* kart|hangi kart\w* .*en (cok|fazla) harca/.test(n)) { const per = /gecen ay/.test(n) ? prevYm(ym(T)) : ym(T), L = S.accounts.filter(x => x.type === "kart").map(x => [x, S.tx.filter(t => t.accountId === x.id && EXP_KINDS.has(t.kind) && !t.adj && t.date.slice(0, 7) === per).reduce((q, t) => q + t.amount, 0)]).sort((p, q) => q[1] - p[1]); return R(L.length && L[0][1] > 0 ? ymLabel(per) + " en çok " + kisa(L[0][0]) + " ile harcadınız: " + money(r2(L[0][1])) + "." : ymLabel(per) + " döneminde kartla harcama görünmüyor."); }
+  if (/gecen ay\w* maas\w*/.test(n) && soru) { const per = prevYm(ym(T)), L = S.tx.filter(t => INC_KINDS.has(t.kind) && t.date.slice(0, 7) === per && /maas/.test(plainT(t.desc || ""))); return R(L.length ? ymLabel(per) + " maaş: " + money(r2(L.reduce((q, t) => q + t.amount, 0))) + "." : ymLabel(per) + " döneminde maaş kaydı yok."); }
+  if (/sigorta\w* .*ne zaman (yenilen|bitiyor|bitecek)/.test(n)) { const L = (S.tracks || []).filter(t => /sigorta|kasko|dask|police/.test(plainT(t.name))); if (L.length) return R(L.map(t => t.name + ": " + fmtDY(trackNext(t, T))).join("\n")); return R("Kayıtlarda sigorta tarihi yok. “Kasko 14 haziranda bitiyor” derseniz takibe alırım."); }
+  if ((m = s.match(/^(\d+) ([a-z]+) sattim tanesi (\d[\d.,]*)( lira| tl)?$/)) && !(S.stok || []).some(p => plainT(p.ad).startsWith(m[2].slice(0, 4)))) return R("Stokta “" + m[2] + "” yok, bir şey yazmadım. Önce “stoğa 20 " + m[2] + " ekle, tanesi … lira” deyin ya da parayı “kasaya " + nf0.format(+m[1] * parseTRNumber(m[3])) + " lira girdi” diye kaydedin.");
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8169,7 +8181,7 @@ function localPerson(text) {
 function localEdit(text) {
   const s = norm(text), T = today();
   const latest = () => S.tx.slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0];
-  if (!/\b(silme(yin|yiniz|sin)?|silmedim|silmiyorum|iptal etme(yin|m)?|iptal etmedim|iptal etmiyorum)\b/.test(s) && /\b(son(?!ra)|az onceki|bir onceki|en son|sonuncu)\w*\s*(islem|hareket|kayit|harcama|odeme)?\w*\s*(sil(?!me|gi)|iptal)|\bsil(?!me|gi)(?:.*)\b(son(?!ra)|az onceki) (islem|hareket|kayit)/.test(s)) {
+  if (!/\b(silme(yin|yiniz|sin)?|silmedim|silmiyorum|iptal etme(yin|m)?|iptal etmedim|iptal etmiyorum)\b/.test(s) && /\b(son(?!ra)|az onceki|bir onceki|en son|sonuncu)(?:u|uncu|uncusunu)?(?:\s+(?:islem|hareket|kayit|kayd|harcama|odeme)\w*)?(?:\s+(?:yi|yu|i|u))?\s+(sil(?!me|gi)|iptal)|\bsil(?!me|gi)(?:.*)\b(son(?!ra)|az onceki) (islem|hareket|kayit)/.test(s)) {
     const t = latest(); if (!t) return {reply:"Silinecek hareket yok.", actions:[]};
     return {reply:`Son hareket silindi: ${t.desc || KIND[t.kind]} · ${money(t.amount)}.`, actions:[{op:"delete", txId:t.id}]};
   }
@@ -8765,7 +8777,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291005";
+const APP_VER = "202612291021";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
