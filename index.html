@@ -6619,6 +6619,8 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
       if (/\b(odemistim|vermistim|odedim aslinda|odemistik|cekmistim)( aslinda)?$/.test(n)) { const h2 = /\bnakit|elden|cebimden|kasadan/.test(n) ? S.accounts.find(q => q.type === "nakit") : matchAccount(n); if (h2 && h2.type !== "kredi") return h2.id === t.accountId ? R("Kayıt zaten " + kisa(h2) + " hesabında.") : ed("Hesabını " + accName(h2) + " yaptım.", {accountId:h2.id}); }
       if (/^(o )?(dunku|dunku bu|dunku o|bu dunku\w*)( bu| o)?$/.test(n)) return ed("Tarihini dün yaptım.", {date:iso(addDays(T, -1))});
       if ((m = s.match(/^taksitli (?:aldim|aldik|olacak|olacakti) (\d{1,2}) taksit$|^taksitliydi (\d{1,2})(?: taksit)?$/))) return ed((m[1] || m[2]) + " taksit yaptım.", {installments:+(m[1] || m[2])}); } }
+  // karta elden ödeme: para kasadan düşer
+  if (!soru && kasa && /\b(nakit|nakitle|elden|cebimden)\b/.test(n) && /\b(yatirdim|odedim|odeme yaptim)$/.test(n) && !/borc (verdim|aldim)|fatura|taksit/.test(n)) { const k = matchAccount(s.replace(/\b(nakit|nakitle|elden|cebimden)\b/g, " ").replace(/\bodeme yaptim\b/, "odedim")), q = s.match(/(\d[\d.,]*)( bin)?/); if (k && k.type === "kart" && q) { const v = say(q[1], q[2]); if (v > 0) return R(money(v) + " nakit, kasadan " + kisa(k) + " kartına ödeme yazdım.", [{op:"transfer", fromAccountId:kasa.id, toAccountId:k.id, amount:v, date:parseDate(n)}]); } }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8694,7 +8696,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290829";
+const APP_VER = "202612290929";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
