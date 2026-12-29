@@ -7391,7 +7391,7 @@ async function askCore(text, doc, re) {
   const offline = navigator.onLine === false; let netFail = offline;
   if (fuel && fuel.reply) { bot.pending = false; bot.via = "local"; bot.applied = []; bot.text = fuel.reply; chatSave(); renderChat(); return; }
   let bagR = null;
-  if (!doc && !full.includes("\n")) text = text.replace(/(?<!\p{L})(lra|lria|lir)(?!\p{L})/giu, "lira").replace(/(?<!\p{L})fatur[sş]?[ıi]?(?!\p{L})/giu, "faturası").replace(/(?<!\p{L})nekadar(?!\p{L})/giu, "ne kadar").replace(/(?<!\p{L})yat(?:rd[ıi]m|ird[ıi]m|ırdm)(?!\p{L})/giu, "yatırdım");
+  if (!doc && !full.includes("\n")) text = text.replace(/(?<!\p{L})(lra|lria|lir)(?!\p{L})/giu, "lira").replace(/(?<!\p{L})fatur[sş]?[ıi]?(?!\p{L})/giu, "faturası").replace(/(?<!\p{L})nekadar(?!\p{L})/giu, "ne kadar").replace(/(?<!\p{L})yat(?:rd[ıi]m|ird[ıi]m|ırdm)(?!\p{L})/giu, "yatırdım").replace(/^((?!.*(?:sam|sem)(?!\p{L})).*\d.*?)[\s,]+tamam m[ıi]\s*\??$/iu, "$1");
   if (!doc) { // önce yazım ve şive düzeltilir, sonra telefonun kendi bilgisi denenir
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
     if (!re) { const o = vNum2(sade(text)), d = /\d/.test(o) && (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(norm(o), al)) || a.type === "nakit" && /kasa|nakit/.test(norm(o))) || catFor(" " + norm(o) + " ")) ? duzeltme(o) : o; if (d !== o && d !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, d].filter(Boolean).join(" · "); } text = d; }
@@ -8676,7 +8676,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290329";
+const APP_VER = "202612290429";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
