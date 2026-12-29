@@ -4212,7 +4212,7 @@ async function ocrImage(img) {
 }
 function ocrStop() { const w = ocrW; ocrW = null; if (w) w.then(x => x.terminate()).catch(() => {}); }
 // okunan metin işe yarar mı: tanınan en az 3 genel kelime ve bir sayı
-function docReadable(t) { const sz = docWords(), hit = new Set((String(t).match(/\p{L}{3,}/gu) || []).map(w => norm(w)).filter(w => sz.has(w))); return hit.size >= 3 && /\d+[.,]\d{2}/.test(t); }
+function docReadable(t) { const sz = docWords(), hit = new Set((String(t).match(/\p{L}{3,}/gu) || []).map(w => norm(w)).filter(w => sz.has(w))); return /\d+[.,]\d{2}/.test(t) && (hit.size >= 3 || /fatura|ceza|vergi|dekont|toplam|[oö]denecek|son [oö]deme|tebli[gğ]|fi[sş] no|kdv|makbuz|[sş]arj|kwh/i.test(t)); }
 async function pdfText(bytes) {
   const pj = await import(ocrURL("pdf.js")); pj.GlobalWorkerOptions.workerSrc = ocrURL("pdf-worker.js");
   const task = pj.getDocument({data:bytes, isEvalSupported:false}), pdf = await task.promise;
@@ -6677,7 +6677,7 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if (/^takip(ler(im|imiz)?|te neler var| listesi)( neler| ne| goster)?$|^takipte ne var( ne yok)?$/.test(n)) { const L = (S.tracks || []).map(t => ({t, d:trackNext(t, T)})).sort((a, b) => a.d - b.d); return R(L.length ? "Takipte " + L.length + " iş var:\n" + L.slice(0, 12).map(x => "• " + x.t.name + ": " + fmtDY(x.d) + " (" + rel(x.d, T) + ")").join("\n") : "Takipte kayıt yok."); }
   if ((m = n.match(/^(.+?) takib\w* (sil|kaldir|iptal et)$|^(.+?)(?:y?[iu])? takipten (cikar|sil|kaldir)$/))) { const q = (m[1] || m[3] || "").split(" ")[0], L = (S.tracks || []).filter(t => q.length > 2 && plainT(t.name).includes(q.slice(0, 5))); if (L.length === 1) return R("Takipten sildim: " + L[0].name + ".", [{op:"delete_track", trackId:L[0].id}]); return R(L.length ? "Birden çok takip uyuyor: " + L.map(t => t.name).join(", ") + ". Tam adını söyleyin." : "Takipte böyle bir kayıt yok, bir şey silmedim."); }
   if ((m = text.trim().match(/^(?:yapılacaklar|yapilacaklar|yapılacak|yapilacak)(?:\s+listesine)?\s+(.+?)\s+(?:ekle|yaz)$/iu))) return R("Yapılacaklara ekledim: " + baslik(m[1]) + ".", [{op:"add_note", kind:"todo", title:baslik(m[1])}]);
-  if (!soru && (m = s.match(/^(\S+(?: \S+)?) hedefi (\d[\d.,]*)( bin| milyon)?(?: lira| tl)?( .*)?$/)) && !/sil|kaldir|ekle|ne kadar|kac/.test(n)) { const ad = baslik(text.trim().split(/\s+hedefi\s+/iu)[0]).slice(0, 40), v = parseTRNumber(m[2]) * (m[3] === " bin" ? 1000 : m[3] ? 1e6 : 1), t = trackDateIn(norm(text)) || hedefTarih(n); if (v > 0 && !(S.hedef || []).some(x => plainT(x.ad) === plainT(ad))) { const id = uid(), x = mset("hedef", id, {id, ad, tutar:v, birikti:0, tarih:t || "", log:[]}, "Hedef: " + ad); return R("“" + ad + "” hedefi: " + dTL(v) + (t ? ", " + fmtDY(parseISO(t)) + " tarihine kadar." : "."), null, x); } }
+  if (!soru && (m = s.match(/^(\S+(?: \S+)?) hedefi (\d[\d.,]*)( bin| milyon)?(?: lira| tl)?( .*)?$/)) && !/sil|kaldir|ekle|ne kadar|kac/.test(n)) { const ad = baslik(text.trim().split(/\s+hedefi\s+/iu)[0]).slice(0, 40), v = parseTRNumber(m[2]) * (m[3] === " bin" ? 1000 : m[3] ? 1e6 : 1), t = trackDateIn(norm(text)) || hedefTarih(n); const var_ = (S.hedef || []).find(x => plainT(x.ad) === plainT(ad)); if (v > 0 && var_) return R("“" + var_.ad + "” hedefini " + dTL(v) + " yaptım" + (var_.birikti ? ", biriken " + dTL(var_.birikti) + " duruyor." : "."), null, mset("hedef", var_.id, {...var_, tutar:v, tarih:t || var_.tarih}, "Hedef: " + var_.ad)); if (v > 0) { const id = uid(), x = mset("hedef", id, {id, ad, tutar:v, birikti:0, tarih:t || "", log:[]}, "Hedef: " + ad); return R("“" + ad + "” hedefi: " + dTL(v) + (t ? ", " + fmtDY(parseISO(t)) + " tarihine kadar." : "."), null, x); } }
   if ((m = n.match(/^(\S+?)(?:den|dan|ten|tan) (?:elimde |stokta )?(kac|ne kadar)( tane| adet)? (kaldi|var)$/))) { const p = (S.stok || []).find(x => plainT(x.ad).startsWith(m[1].slice(0, 5))); if (p) return R(p.ad + ": " + nf0.format(p.adet) + " " + (p.birim || "adet") + " kaldı."); }
   if (/\botel\w*\b.*\belektri/.test(n) && (m = s.match(/(\d[\d.,]*) ?(?:kwh|kilovat ?saat)/))) { const pr = s.match(/birim fiyat\w* ?(\d+(?:[.,]\d+)?)/) || s.match(/(\d+(?:[.,]\d+)?) ?(?:lira|tl) ?(?:den |dan )?(?:birim)/); if (pr) { const cons = parseTRNumber(m[1]), price = parseTRNumber(pr[1]), k = AYLAR_TR.findIndex(a => new RegExp("\\b" + a).test(n)), per = k >= 0 ? ym(new Date(T.getFullYear() - (k > T.getMonth() ? 1 : 0), k, 1)) : prevMonthYm(), c = elecCalc({cons, price, zes:((S.hotel.elec || {})[per] || {}).zes}); return R("Otel elektriği: " + nf0.format(cons) + " kWh × " + nfP.format(price) + ", ETV ve KDV ile toplam " + money(r2(c.total)) + (c.zes ? ", ZES " + money(c.zes) + " düşülünce otel payı " + money(r2(c.tenant)) : "") + ". " + ymLabel(per) + " dönemine yazdım.", [{op:"hotel_bill", period:per, consumption:cons, unitPrice:price}]); } }
   if (/^bu ay(ki|in)? gelir(ler)?(im|imiz)?( neler| ne kadar| listele| goster)?$/.test(n)) { const L = S.tx.filter(t => INC_KINDS.has(t.kind) && !t.adj && !t.transferId && t.date.slice(0, 7) === ym(T)).sort(byDate).reverse(); return R(L.length ? "Bu ay gelir " + money(r2(L.reduce((q, t) => q + t.amount, 0))) + ":\n" + L.slice(0, 8).map(t => "• " + fmtD(parseISO(t.date)) + " " + (t.desc || catOf(t)).slice(0, 40) + " " + money(t.amount)).join("\n") : "Bu ay kayıtlı gelir yok. Beklenenler için “hangi gelirleri bekliyorum” deyin."); }
@@ -6916,6 +6916,18 @@ function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "
   t = t.replace(/(\d{1,2}) ay(?:a|lık)? taksit/giu, "$1 taksit").replace(/taksit sayısı (\d{1,2})(?!\d)/giu, "$1 taksit").replace(/(?<!\p{L})(on ikiye|ikiye|üçe|dörde|beşe|altıya|yediye|sekize|dokuza) böl(?:dür|dürdüm|üp|dürttüm)\p{L}*/giu, (q, k) => S1[k.toLocaleLowerCase("tr")] + " taksit");
   t = t.replace(/aylık (\d[\d.,]*)(?: ?(?:lira|tl))?(?:['’]?(?:dan|den)| liradan)? (\d{1,2}) taksit/giu, (q, a, k) => String(r2(sayi(a) * +k)).replace(".", ",") + " lira " + k + " taksit");
   return t.replace(/(?<![\d.,])(\d{1,3}) ?[x×*] ?(\d[\d.,]*)(?: ?(?:lira|tl))?(?![\d])/giu, (q, k, a) => String(r2(+k * sayi(a))).replace(".", ",") + " lira"); }
+// market ve dükkan fişi, banka dekontu dışındaki satış belgesi: toplam, tarih, mağaza; hesap fişteki son dört haneden ya da sorularak
+function fisOku(metin) {
+  const n = String(metin || "").split("\n").map(x => plainBelge(x)).join("\n"), tek = n.replace(/\n/g, " ");
+  if (!/\b(fis no|fis\s*no|z no|kdv|topkdv|nakit|kredi karti|pos|satis)\b/.test(tek) || !/\b(toplam|genel toplam|odenecek)\b/.test(tek) || /fatura no|son odeme|vergi dairesi.*tahakkuk|teblig/.test(tek)) return null;
+  const satir = n.split("\n").filter(x => /\b(genel toplam|toplam|odenecek( tutar)?)\b/.test(x) && !/kdv|ara toplam|indirim/.test(x)), son = satir[satir.length - 1] || "", m = [...son.matchAll(new RegExp(blgSayi, "g"))].pop(), v = m ? r2(parseTRNumber(m[1])) : blgTutar(n, ["genel toplam", "odenecek tutar", "toplam"]); if (!(v > 0)) return null;
+  const tarih = blgTarih((n.match(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/) || [""])[0]) || iso(today()), ilk = String(metin).split("\n").map(x => x.trim()).find(x => /\p{L}{3,}/u.test(x) && !/fis|tarih|saat/i.test(x)) || "Fiş", yer = baslik(ilk.replace(/\s+(?:A\.?\s?[ŞS]\.?|LTD\.?\s?[ŞS]T[İI]\.?|T[İI]C\.?|SAN\.?)(?=\s|$)/giu, " ").replace(/[^\p{L}\d .&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40).toLocaleLowerCase("tr"));
+  const son4 = (n.match(/\*{2,}\s?(\d{4})/) || [])[1], acc = (son4 && S.accounts.find(a => a.last4 === son4 || (a.cards || []).includes(son4))) || (/\bnakit\b/.test(tek) && !son4 ? S.accounts.find(a => a.type === "nakit") : null);
+  const kalem = a => ({op:"add", accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "kmh" ? "cekim" : "gider", amount:v, date:tarih, installments:1, desc:yer, category:catFor(" " + plainT(yer) + " ") || "Market"}), ozet = yer + ", " + money(v) + ", " + fmtDY(parseISO(tarih));
+  if (acc && S.tx.some(t => t.accountId === acc.id && Math.abs(t.amount - v) < .01 && t.date === tarih)) return {reply:"Bu fiş zaten kayıtlı görünüyor: " + ozet + ". İkinci kez yazmadım.", actions:[]};
+  if (acc) return {reply:"Fişten yazdım: " + ozet + ", " + kisa(acc) + ". Yanlışsa “geri al” deyin.", actions:[kalem(acc)]};
+  return {reply:"Fişi okudum: " + ozet + ". Hangi hesaptan ödediniz?", actions:[], choices:S.accounts.filter(a => a.type !== "kredi").slice(0, 4).map(a => ({label:kisa(a), actions:[kalem(a)], remember:""}))};
+}
 function faturaGun(t) { const n = norm(t); let m; if ((m = n.match(/\bayin (\d{1,2})/))) { const T = today(); let d = dateInMonth(T.getFullYear(), T.getMonth(), +m[1]); if (d < T) d = dateInMonth(T.getFullYear(), T.getMonth() + 1, +m[1]); return iso(d); } return trackDateIn(n) || (gunBul(n) || {}).date || ""; }
 function zEk(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n, T = today(), R = (reply, actions, applied) => ({reply, actions, applied:applied ? [].concat(applied) : undefined}); let m; if (!n) return null;
@@ -7532,14 +7544,14 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { stx = stmtParse(await docText(doc)); } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const b = belgeOku(await docText(doc)); if (b) { result = b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
   }
   if (doc && !result && gemOn() && netFail) { enqueue(bot, full, doc, re); return; }
-  if (doc && !result) { // belge yalnız Gemini ile okunur
-    bot.pending = false; bot.text = gemOn() ? (/^Belge telefonda/.test(S.aiNote || "") ? "" : "Belgeyi şu an okuyamadım. ") + (S.aiNote || "") : "Fiş ve dekont okumak için Hesaplar → Veri ve yedek → Asistan (Gemini) bölümünden anahtar girin.";
+  if (doc && !result) { // telefonda tanınamadı, Gemini de yok ya da okuyamadı
+    bot.pending = false; bot.text = gemOn() ? (/^Belge telefonda/.test(S.aiNote || "") ? "" : "Belgeyi şu an okuyamadım. ") + (S.aiNote || "") : "Belgeyi telefonda tanıyamadım, hiçbir şey kaydetmedim. Daha düz ve net bir fotoğraf çekin ya da tutarı ve hesabı yazın. Gemini anahtarı girerseniz karışık belgelerde yardım alırım.";
     chatSave(); renderChat(); return;
   }
   let choices = result && Array.isArray(result.choices) ? result.choices.filter(c => c && String(c.label || "").trim() && Array.isArray(c.actions) && c.actions.length).slice(0, 4).map(c => ({label:String(c.label).slice(0, 60), actions:c.actions, remember:c.remember ? String(c.remember).slice(0, 200) : ""})) : [];
@@ -8777,7 +8789,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291021";
+const APP_VER = "202612291037";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
