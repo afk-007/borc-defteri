@@ -1,5 +1,5 @@
-// VIP Asistan · çevrimdışı önbellek (sürüm 202612290948)
-const CACHE = "borc-defteri-202612290948";
+// VIP Asistan · çevrimdışı önbellek (sürüm 202612290955)
+const CACHE = "borc-defteri-202612290955";
 const FILES = ["./", "index.html", "manifest.webmanifest", "vip-192.png", "vip-512.png", "vip-maskable.png", "vip-amblem.png", "beyin/beyin.js", "beyin/yer.json", "beyin/niyet.txt", "beyin/cumleler.json", "gorsel/i-alisveris.webp", "gorsel/i-analiz.webp", "gorsel/i-arac.webp", "gorsel/i-fatura.webp", "gorsel/i-giyim.webp", "gorsel/i-guvenlik.webp", "gorsel/i-hareket.webp", "gorsel/i-kart.webp", "gorsel/i-market.webp", "gorsel/i-not.webp", "gorsel/i-otel.webp", "gorsel/i-saglik.webp", "gorsel/i-ses.webp", "gorsel/i-takip.webp", "gorsel/i-teknoloji.webp", "gorsel/i-ulasim.webp", "gorsel/i-yakit.webp", "gorsel/i-yemek.webp", "gorsel/zemin.webp"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); e.waitUntil(caches.open("vip-beyin-2").then(c => Promise.all(["beyin/kelime.bin", "beyin/sozluk.bin"].map(async f => { if (!(await c.match(f))) await c.add(f); }))).catch(() => {})); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("borc-defteri-") && k !== CACHE || k.startsWith("vip-beyin-") && k !== "vip-beyin-2").map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -2027,9 +2027,9 @@ function renderOzet(C) {
       <svg class="ring" viewBox="0 0 80 80" role="img" aria-label="Limitin yüzde ${Math.round(pct)}'i dolu"><circle cx="40" cy="40" r="33"/><circle class="v" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="${pct.toFixed(1)} 100"/><text x="40" y="45">%${Math.round(pct)}</text></svg></div>
     <div class="hx-chips"><button data-act="why" data-key="debt"><span>Toplam borç</span><b class="num">${money0(C.debt)}</b></button><button data-act="why" data-key="due30"><span>30 günde çıkacak</span><b class="num">${money0(C.due30)}</b></button><button data-act="why" data-key="inc30"><span>30 günde gelecek</span><b class="num">${money0(C.incSum30)}</b></button></div></section>`;
   h += cardStrip(C);
-  const al = homeAlerts(T);
+  const al = homeAlerts(T).filter(x => uyariKalemleri(uyariTip(x.k)).length);
   const gz = k => uiGet().gizli.includes("b:" + k);
-  if (al.length && !gz("dikkat")) h += fold("dikkat", "guvenlik", "Dikkat", al.length + " uyarı · " + al[0].k, () => al.map(x => `<div class="banner warn"><span>${x.t}</span>${x.b || ""}</div>`).join(""), "bad");
+  if (al.length && !gz("dikkat")) h += fold("dikkat", "guvenlik", "Dikkat", al.length + " uyarı · " + al[0].k, () => al.map(x => `<div class="banner warn" data-act="uyari" data-tip="${esc(uyariTip(x.k))}" role="button" tabindex="0"><span>${x.t}</span>${x.b || ""}<span class="link">Ayrıntı ›</span></div>`).join(""), "bad");
   const up = C.upcoming.filter(u => u.status !== "odendi" && dayDiff(T, u.date) >= 0).slice(0, (S.open || {}).up ? 12 : 3);
   if (up.length && !gz("sirada")) h += `<div class="block"><div class="block-h"><h2>Sıradaki ödemeler</h2><button class="link" data-act="fold" data-key="up">${(S.open || {}).up ? "Kısalt" : "Daha fazla"}</button></div><div class="list">${up.map(u => upRow(u, T)).join("")}</div></div>`;
   if (!gz("ay")) h += monthCard(C);
@@ -2041,6 +2041,38 @@ function renderOzet(C) {
   el.innerHTML = h;
 }
 // ana sayfadaki uyarılar tek başlık altında toplanır
+/* ---------- Dikkat uyarıları: dokununca ayrıntı; her kalemde Yapıldı, Yapılmadı, Atla, Sil ---------- */
+function uyariTip(k) { return /geçmiş ödeme/.test(k) ? "gecmis" : /gelir gelmedi/.test(k) ? "gelir" : /tahsil edilmemiş/.test(k) ? "fatura" : /otomatik ödeme/.test(k) ? "oto" : /araç bakımı/.test(k) ? "bakim" : /^bütçe/.test(k) ? "butce" : /^stok/.test(k) ? "stok" : "diger:" + k; }
+const uyBugun = () => iso(today());
+const uyIsaret = (ad, key) => ((uiGet()[ad] || {})[key]) === uyBugun();
+function uyIsaretle(ad, key) { const m = Object.fromEntries(Object.entries(uiGet()[ad] || {}).filter(([, d]) => d === uyBugun())); m[key] = uyBugun(); S.ui = {...uiGet(), [ad]:m}; }
+function uyariKalemleri(tip) {
+  const T = today(), L = [], faturaKalem = (b, on, yapAd) => ({key:"b" + b.id, baslik:(b.party || b.name), alt:money(+b.amount) + " · " + (b.dir === "alacak" ? "vade " : "son ödeme ") + fmtDY(parseISO(b.due)), yapAd, yap:() => { S.bills = S.bills.map(x => x.id === b.id ? {...x, paid:on} : x); }, sil:() => { S.bills = S.bills.filter(x => x.id !== b.id); }, silAd:"Sil", ac:["bill", {id:b.id}]});
+  const sabitKalem = (r, period, tarih, gelir) => ({key:"r" + r.id + period, baslik:r.name, alt:money(occAmount(r, period)) + " · " + fmtDY(tarih), yapAd:gelir ? "Geldi" : "Ödendi", yap:() => markDone(r.id, period, "atlandi"), sil:() => recSetSkip(r.id, period, true), silAd:"Bu ayı sil", ac:["settle", {rid:r.id, period}]});
+  if (tip === "gecmis") { const p = pastOverdue(T); for (const x of p.rec) { const o = recOcc(x.r, parseISO(x.period + "-01"), addDays(T, -1)).find(q => q.period === x.period); L.push(sabitKalem(x.r, x.period, o ? o.date : T, false)); } for (const b of p.bills) L.push(faturaKalem(b, "atlandi", "Ödendi"));
+    for (const a of p.cards) L.push({key:"k" + a.id, baslik:accName(a), alt:"Kart asgari ödemesi gecikmiş görünüyor", yapAd:"Ödendi", yap:() => { S.accounts = S.accounts.map(x => x.id === a.id ? {...x, overdueAck:iso(T)} : x); }, ac:["detail", {id:a.id}]});
+    for (const q of p.loans) L.push({key:"l" + q.a.id, baslik:accName(q.a), alt:q.n + " taksit gecikmiş görünüyor", yapAd:"Ödendi", yap:() => { S.accounts = S.accounts.map(x => x.id === q.a.id ? {...x, paidBefore:(+x.paidBefore || 0) + q.n} : x); }, ac:["detail", {id:q.a.id}]}); }
+  else if (tip === "gelir") { for (const r of S.recurring) if (r.kind === "gelir" && !r.hotelLedger) for (const o of recOcc(r, addDays(T, -60), addDays(T, -1))) if (!o.done) L.push(sabitKalem(r, o.period, o.date, true)); for (const b of S.bills || []) if (b.dir === "alacak" && !b.paid && parseISO(b.due) < T && dayDiff(parseISO(b.due), T) <= 60) L.push(faturaKalem(b, "nakit", "Geldi")); }
+  else if (tip === "fatura") for (const b of unpaidInvoices(T).list) L.push(faturaKalem(b, "nakit", "Tahsil edildi"));
+  else if (tip === "oto") for (const ap of (S.autopay || []).filter(x => { const l = apLast(x); return l && l.status === "odenmedi"; })) L.push({key:"o" + ap.id, baslik:ap.name, alt:"Otomatik ödeme gerçekleşmedi · " + fmtIso(apLast(ap).due), ac:["autopay", {id:ap.id}]});
+  else if (tip === "bakim") for (const x of bakimUyari()) L.push({key:"a" + x.c.id + x.k, baslik:x.c.name + " · " + x.ad, alt:bakimYaz(x) || (x.over ? "Zamanı geçti" : "Yaklaşıyor"), yapAd:"Yapıldı", yap:() => { bakimEkle(cars().find(c => c.id === x.c.id), x.k, {}); }, ac:["go", {view:"arac"}]});
+  else if (tip === "butce") for (const x of butceDurum().filter(q => q.o >= .85)) L.push({key:"u" + x.b.id, baslik:x.ad, alt:butceSoz(x), sil:() => { S.butce = S.butce.filter(q => q.id !== x.b.id); }, silAd:"Bütçeyi sil", ac:["go", {view:"butce"}]});
+  else if (tip === "stok") for (const p of (S.stok || []).filter(q => q.min && q.adet <= q.min)) L.push({key:"s" + p.id, baslik:p.ad, alt:"Stokta " + nf0.format(p.adet) + " " + (p.birim || "adet"), ac:["go", {view:"isletme"}]});
+  else { const x = homeAlerts(T).find(q => uyariTip(q.k) === tip); if (x) L.push({key:tip, baslik:x.k.charAt(0).toLocaleUpperCase("tr") + x.k.slice(1), alt:x.t.replace(/<[^>]*>/g, ""), duz:true, ac:/aktüel/.test(x.k) ? ["mk-open", {}] : ["go", {view:"asistan"}]}); }
+  return L.filter(x => !uyIsaret("atla", x.key));
+}
+function uyariHTML(tip) {
+  const L = uyariKalemleri(tip), B = (x, is, ad, cls) => `<button class="btn sm ${cls}" data-act="uy" data-tip="${esc(tip)}" data-key="${esc(x.key)}" data-is="${is}">${ad}</button>`;
+  return `<div class="sheet-h"><h2>Uyarı ayrıntısı</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>${L.length ? L.map(x => `<div class="block"><div class="block-h"><h2>${esc(x.baslik)}</h2>${uyIsaret("yapilmadi", x.key) ? "<span>Yapılmadı olarak işaretli</span>" : ""}</div><p class="note">${esc(x.duz ? x.alt.replace(/&[a-z]+;/g, " ") : x.alt)}</p><div class="btns" style="flex-wrap:wrap">${x.yap ? B(x, "yap", x.yapAd, "pri") : ""}${x.yap ? B(x, "yapma", "Yapılmadı", "") : ""}${B(x, "atla", "Atla", "ghost")}${x.sil ? B(x, "sil", S.armed === "uy:" + x.key ? "Silinsin mi? Dokun" : x.silAd, "danger") : ""}${x.ac ? `<button class="btn sm ghost" data-act="${x.ac[0]}" ${Object.entries(x.ac[1]).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")}>Aç</button>` : ""}</div></div>`).join("") : `<p class="note">Bu uyarıda bekleyen kalem kalmadı.</p>`}${L.some(x => x.yap) ? `<p class="note">“Ödendi” ya da “Geldi” hesaplardan para düşmez; yalnız uyarıyı kapatır. Hesaptan düşülmesi için “Aç”tan hesabı seçin.</p>` : ""}`;
+}
+function uyariIslem(tip, key, is) {
+  const x = uyariKalemleri(tip).find(q => q.key === key); if (!x) return;
+  if (is === "sil" && S.armed !== "uy:" + key) { S.armed = "uy:" + key; renderSheet(computeAll()); return; }
+  S.armed = null; const once = {recurring:S.recurring, bills:S.bills, accounts:S.accounts, cars:S.cars, butce:S.butce, ui:S.ui};
+  if (is === "yap" && x.yap) x.yap(); else if (is === "sil" && x.sil) x.sil(); else if (is === "atla") uyIsaretle("atla", key); else if (is === "yapma") uyIsaretle("yapilmadi", key);
+  saveAccounts(); render(); renderSheet(computeAll());
+  toast({yap:x.baslik + ": " + (x.yapAd || "yapıldı").toLocaleLowerCase("tr"), sil:x.baslik + " silindi", atla:"Bugünlük atlandı; yarın yine hatırlatırım", yapma:"Yapılmadı olarak işaretlendi; uyarı kalacak"}[is], () => { Object.assign(S, once); saveAccounts(); render(); if (S.sheet && S.sheet.type === "uyari") renderSheet(computeAll()); });
+}
 function homeAlerts(T) {
   const L = [], oi = overdueIncome(T), ui = unpaidInvoices(T), apBad = (S.autopay || []).filter(ap => { const l = apLast(ap); return l && l.status === "odenmedi"; }), past = pastOverdue(T);
   if (past.count) L.push({k:past.count + " geçmiş ödeme gecikti", t:`${past.count} geçmiş ödeme “gecikti” görünüyor. Hepsi ödendiyse kapatın; hesaplardan para düşülmez.`, b:`<button class="link" data-act="clear-past">${S.armed === "clear-past" ? "Emin misiniz? Dokunun" : "Geçmişi temizle"}</button>`});
@@ -3084,6 +3116,7 @@ function renderSheet(C) {
   else if (s.type === "sec") body = secSheetHTML();
   else if (s.type === "sync") { if (!accById(s.id)) { closeSheet(); return; } body = syncHTML(s.id); }
   else if (s.type === "voice") body = voiceSetHTML();
+  else if (s.type === "uyari") body = uyariHTML(s.tip);
   else if (s.type === "rapor") body = raporHTML(s.period);
   else if (s.type === "apk") body = apkHTML();
   else if (s.type === "train") body = trainHTML();
@@ -3668,7 +3701,7 @@ document.addEventListener("click", e => {
   if (!el) { if (S.armed) { S.armed = null; render(); } return; }
   const act = el.dataset.act, id = el.dataset.id;
   if (act === "scrim") { if (e.target === el) closeSheet(); return; }
-  if (!["del-tx", "del-acc", "del-rec", "del-hp", "del-hc", "del-elec", "del-bill", "del-unit", "del-mem", "del-person", "clear-past"].includes(act)) S.armed = null;
+  if (!["del-tx", "del-acc", "del-rec", "del-hp", "del-hc", "del-elec", "del-bill", "del-unit", "del-mem", "del-person", "clear-past", "uy"].includes(act)) S.armed = null;
   switch (act) {
     case "go": goView(el.dataset.view); break;
     case "fold": S.open = {...S.open, [el.dataset.key]:!(S.open || {})[el.dataset.key]}; render(); break;
@@ -3703,6 +3736,8 @@ document.addEventListener("click", e => {
     case "bill-edit": openSheet({type:"bill-form", id}); break;
     case "transfer": openSheet({type:"transfer", id}); break;
     case "data": openSheet({type:"data"}); break;
+    case "uyari": openSheet({type:"uyari", tip:el.dataset.tip}); break;
+    case "uy": uyariIslem(el.dataset.tip, el.dataset.key, el.dataset.is); break;
     case "rapor": openSheet({type:"rapor", period:el.dataset.period}); break;
     case "rapor-pdf": raporPdf(el.dataset.period); break;
     case "oyed-ac": oyedAc(); break;
@@ -8712,7 +8747,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612290948";
+const APP_VER = "202612290955";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
