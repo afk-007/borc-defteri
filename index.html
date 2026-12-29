@@ -1657,6 +1657,14 @@ function gunBul(s) { // s: norm metin → {date, raw, approx, ad}
   return null;
 }
 function saatBul(t) { // t: küçük harf metin → {time, raw, tahmin}
+  { // "8i çeyrek geçe", "5e çeyrek kala", "on bir buçukta", "dokuzda": raw asıl metinden alınır ki başlıktan doğru kesilsin
+    const SZ = {"on iki":12, "on bir":11, "on":10, "dokuz":9, "sekiz":8, "yedi":7, "altı":6, "beş":5, "dört":4, "üç":3, "iki":2, "bir":1}, KEL = Object.keys(SZ).join("|"), D = "(?:(sabah|öğleden sonra|öğlen|öğle|akşamüstü|akşam|gece)\\s*)?(?:saat\\s*)?";
+    const saat = (h, mm, d) => { let tahmin = false; if (h < 12 && /akşam|öğleden|akşamüstü/.test(d)) h += 12; else if (/gece/.test(d) && h === 12) h = 0; else if (/gece/.test(d) && h >= 8 && h < 12) h += 12; else if (/öğle/.test(d) && h < 6) h += 12; else if (!d && h >= 1 && h <= 6) { h += 12; tahmin = true; } return {time:pad(h % 24) + ":" + pad(mm), tahmin}; };
+    let q = t.match(new RegExp("(?<![\\p{L}\\d])" + D + "(\\d{1,2}|" + KEL + ")\\s*['’]?(?:y?[ıiuü]|y?[ae])?\\s+(çeyrek|yarım)\\s+(geçe|kala)", "u"));
+    if (q) { let h = SZ[q[2]] || +q[2], mm = q[3] === "çeyrek" ? 15 : 30; if (q[4] === "kala") { h -= 1; mm = 60 - mm; if (h < 1) h += 12; } if (h <= 23) return {...saat(h, mm, q[1] || ""), raw:q[0]}; }
+    q = t.match(new RegExp("(?<![\\p{L}\\d])" + D + "(" + KEL + ")(\\s*buçuk)?\\s*['’]?(?:da|de|ta|te)(?![\\p{L}])", "u"));
+    if (q && (q[2] !== "bir" || q[3] || /saat/.test(q[0])) && !/ikide bir/.test(t)) return {...saat(SZ[q[2]], q[3] ? 30 : 0, q[1] || ""), raw:q[0]};
+    q = t.match(/gece\s*(?:saat\s*)?12(?![\d.:])\s*['’]?(?:de|da)?/u); if (q) return {time:"00:00", raw:q[0], tahmin:false}; }
   const DIL = "(sabah|öğleden sonra|öğlen|öğle|akşamüstü|akşam|gece)?", EK = "(?:\\s*['’]?(?:da|de|te|ta|a|e|ya|ye|dan|den)(?![\\p{L}]))?";
   let m = t.match(new RegExp("(?:" + DIL + "\\s*)saat(?:i|leri)?\\s*(\\d{1,2})(?:[.:](\\d{2}))?(\\s*buçuk)?" + EK, "u"));
   if (!m) m = t.match(new RegExp("(sabah|öğleden sonra|öğlen|öğle|akşamüstü|akşam|gece)\\s*(\\d{1,2})(?:[.:](\\d{2}))?(\\s*buçuk)?(?!\\s*(?:gün|hafta|ay|tl|bin|adet|kişi))" + EK, "u"));
@@ -1708,6 +1716,8 @@ function ntParts(text) { // cümleden yer, tarih, saat, tekrar, hatırlatma sür
   if (repeat === "none" && /\bher (sabah|aksam|gece|ogle\w*|ikindi)\b/.test(norm(text))) { repeat = "daily"; cutRe(/(?<!\p{L})her(?:\s+(?:sabah|akşam|aksam|gece|öğle\p{L}*|ogle\p{L}*|ikindi))?(?!\p{L})/u); }
   if (!date) {
     const ns = norm(t); date = ntISO(trackDateIn(ns)) || "";
+    if (/haftaya bugun/.test(ns)) date = iso(addDays(today(), 7));
+    if (!date && /(^|\s)bu (aksam|sabah|gece|ogle\w*)(\s|$)/.test(norm(String(text)))) date = iso(today());
     if (!date && /(^|\s)bugun(\s|$)/.test(ns)) date = iso(today());
     if (!date) { const g = gunBul(ns); if (g) { date = g.date; approx = g.approx; gunAd = g.ad; const i = ns.indexOf(g.raw); if (i >= 0) {
       const o2 = ns.slice(i + g.raw.length).match(/^\s*(once|sonra)(?:ki|si|sinde)?\b/); // "bayramdan önce" → bir gün öncesi
@@ -7024,7 +7034,7 @@ function zEk(text) {
   // ---- sayaç varken adsız soru; kısa toplama; "pazartesi 9da veteriner"
   if ((S.sayac || []).length && /^(kac (dakika|saat|dk)|ne kadar)( daha)? (kaldi|var)$/.test(n)) return zSayac("sayacta ne kadar kaldi", "sayacta ne kadar kaldi", "sayaçta ne kadar kaldı");
   if ((m = s.match(/^(\d[\d.,]*) ?y?[ea]? (\d[\d.,]*) (?:daha )?ekle(?:rsek|rsem)?(?: kac(?: olur| eder)?)?$/))) return R(nf0.format(r2(parseTRNumber(m[1]) + parseTRNumber(m[2]))) + ".");
-  if (!soru && !matchAccount(n) && !/lira|\btl\b|\bbin\b|hatirlat|sayac|dakika|\d{3}|\b(yap|al|sil|cek|ertele|kaydir)$|(dim|tim|dum|tum|dik|tik|ti|di|yor)$/.test(s) && /^(bugun|yarin|obur gun|haftaya|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|sabah|aksam|\d{1,2} (ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik))\b/.test(s) && /\b\d{1,2}([.:]\d{2})? ?(da|de|ta|te)\b/.test(s) && W.length >= 3 && W.length <= 8) { const b = localNote(text + " hatırlat"); if (b && b.actions && b.actions.length) return R(b.reply, b.actions); }
+  if (!soru && !matchAccount(n) && !/lira|\btl\b|\bbin\b|hatirlat|sayac|dakika|\d{3}|\b(yap|al|sil|cek|ertele|kaydir)$|(dim|tim|dum|tum|dik|tik|ti|di|yor)$/.test(s) && /^(bugun|yarin|obur gun|haftaya|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|sabah|aksam|\d{1,2} (ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik))\b/.test(s) && /\b\d{1,2}([.:]\d{2})? ?(bucuk)? ?(da|de|ta|te)\b/.test(s) && W.length >= 3 && W.length <= 8) { const b = localNote(text + " hatırlat"); if (b && b.actions && b.actions.length) return R(b.reply, b.actions); }
   if (/ (al|ertele|cek|kaydir)$/.test(n) && W.length <= 5 && !matchAccount(n) && !/lira|\btl\b/.test(s)) { const L = ntFind(norm(text).split(/\s+/)[0], ntOpen()).filter(x => x.date), h = saatBul(text.toLocaleLowerCase("tr").replace(/(\d{1,2}) ?['’]?(?:y?[ae]) (al|çek|cek|ertele|kaydır|kaydir)$/u, "saat $1 $2")); if (L.length === 1 && h && !gunBul(norm(text)) && !/yarin/.test(n)) return R(L[0].title + ": saat " + h.time + " olarak değiştirdim.", [{op:"edit_note", noteId:L[0].id, time:h.time}]); }
   // ---- ramazan
   if (/\bramazan\w*( ayi)? (ne zaman|kac gun|basla)|ramazana (kac gun|ne kadar)|oruc ne zaman/.test(n) && !/bayram/.test(n)) { const b = ["2026-02-19", "2027-02-08", "2028-01-28", "2029-01-16"].find(d => d >= iso(T)); if (b) return R("Ramazan yaklaşık " + fmtDY(parseISO(b)) + " günü başlıyor (" + rel(parseISO(b), T) + "). Kesin gün için Diyanet takvimine bakın."); }
@@ -8805,7 +8815,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291122";
+const APP_VER = "202612291129";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
