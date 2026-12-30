@@ -2517,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612301941 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612302034 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -7223,6 +7223,28 @@ function fisOku(metin) {
 // "saat 14 30 ile 17 45 arası kaç saat": hiçbir şey yazmaz
 function saatArasi(t) { const m = plainBelge(t).match(/(?<!\d)([01]?\d|2[0-3])(?:[.: ]([0-5]\d))?(?:['’]?\p{L}{0,3})? (?:ile|den|dan|ten|tan) (?:saat )?([01]?\d|2[0-3])(?:[.: ]([0-5]\d))?(?:['’]?\p{L}{0,3})? (?:arasi|arasinda|e kadar|a kadar|ye kadar|ya kadar)? ?kac (saat|dakika)/u); if (!m || !/saat|\d[.: ]\d\d/.test(plainBelge(t))) return null; let d = (+m[3] * 60 + +(m[4] || 0)) - (+m[1] * 60 + +(m[2] || 0)); if (d < 0) d += 1440; const a = Math.floor(d / 60), b = d % 60; return {reply:(m[5] === "dakika" ? d + " dakika" : [a ? a + " saat" : "", b ? b + " dakika" : ""].filter(Boolean).join(" ") || "0 dakika") + ".", actions:[]}; }
 function faturaGun(t) { const n = norm(t); let m; if ((m = n.match(/\bayin (\d{1,2})/))) { const T = today(); let d = dateInMonth(T.getFullYear(), T.getMonth(), +m[1]); if (d < T) d = dateInMonth(T.getFullYear(), T.getMonth() + 1, +m[1]); return iso(d); } return trackDateIn(n) || (gunBul(n) || {}).date || ""; }
+// puan bakiyesi ve nakit + kart bölüşerek ödeme: öteki kurallardan önce bakılır
+function kartSoz(text) {
+  const n = plainT(text), s = BY() ? BY().sayiya(n) : n; if (!n || /\?|\b(ne kadar|kac)\b/.test(n)) return null;
+  const R = (reply, actions) => ({reply, actions}), say = (a, b) => parseTRNumber(a) * (b ? 1000 : 1);
+  { const q = s.match(/\bpuan\w* (?:bakiyem |su an )?(\d+)(?: (?:lira|tl))? (?:oldu|var|kaldi|gorunuyor)$/) || s.match(/\b(\d+) puan\w* (?:var|oldu|kaldi|gorunuyor)$/), a = q && matchAccount(s);
+    if (q && a && a.type === "kart") return R(kisa(a) + " puan bakiyesini " + q[1] + " olarak eşitledim.", [{op:"reconcile", accountId:a.id, points:+q[1]}]); }
+  if (!/\bnakit\b/.test(n) || !/\b(kart\w*|yarisi\w*|garanti\w*|bonus\w*|ziraat\w*|akbank\w*|axess\w*|maximum\w*|world\w*)\b/.test(n) || /\b(cektim|cektik|avans|yatirdim|borcuna|karta yatir\w*|aldigim)\b/.test(n)) return null;
+  const a = matchAccount(s.replace(/\bnakit\b/g, " ")), kasa = S.accounts.find(x => x.type === "nakit"); if (!a || a.type !== "kart" || !kasa) return null;
+  const T = s.replace(a.last4 || "-", " "), SAY = "(\\d[\\d.,]*)( bin)?(?:['’]?(?:s?[iu]n?[iu]?))?(?: lira\\w*| tl)?";
+  let nakit = 0, kart = 0;
+  if (/yarisi\w* nakit/.test(n) && /yarisi\w* (?!nakit)\S/.test(n.replace(/yarisi\w* nakit/, ""))) { const q = [...T.matchAll(/(\d[\d.,]*)( bin)?/g)].map(x => say(x[1], x[2])).sort((x, y) => y - x)[0]; if (q > 0) { nakit = r2(q / 2); kart = r2(q - nakit); } }
+  else { const x = T.match(new RegExp(SAY + " nakit")) || T.match(new RegExp("nakit " + SAY)), yer = q => q ? q.index + q[0].indexOf(q[1]) : -1;
+    // kart tutarı: nakde ayrılan sayıdan başka bir sayı ("nakit 100 garantiden 250")
+    const KARTAD = "(?:kart\\w*|garanti\\w*|bonus\\w*|ziraat\\w*|akbank\\w*|axess\\w*|maximum\\w*|world\\w*)";
+    const y = [...T.matchAll(new RegExp(SAY + " (?:de |da )?" + KARTAD, "g")), ...T.matchAll(new RegExp(KARTAD + " " + SAY, "g"))].find(q => yer(q) !== yer(x));
+    if (x && y) { nakit = say(x[1], x[2]); kart = say(y[1], y[2]); const top = T.match(/toplam (\d[\d.,]*)( bin)?/); if (top && Math.abs(say(top[1], top[2]) - nakit - kart) > 1) return R("Nakit " + money(nakit) + " ile kart " + money(kart) + " toplamı söylediğiniz " + money(say(top[1], top[2])) + " etmiyor; hiçbir şey kaydetmedim.", []); } }
+  if (!(nakit > 0 && kart > 0)) return null;
+  // ayrı günler ya da ayrı ürünler anlatılıyorsa bu bir bölüşme değil, iki alışveriştir
+  if (/\b(dun|sabah|aksam|ogle|once|sonra|ayrica|bir de)\b/.test(n) && !/yarisi|toplam/.test(n)) return null;
+  const cat = catFor(" " + n + " ") || "", gun = parseDate(n);
+  return R("Bölerek yazdım: " + money(nakit) + " kasadan, " + money(kart) + " " + kisa(a) + " kartından.", [{op:"add", accountId:kasa.id, kind:"gider", amount:nakit, date:gun, installments:1, desc:"Nakit kısım", category:cat}, {op:"add", accountId:a.id, kind:"harcama", amount:kart, date:gun, installments:1, desc:"Kartla kısım", category:cat}]);
+}
 function zEk(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n, T = today(), R = (reply, actions, applied) => ({reply, actions, applied:applied ? [].concat(applied) : undefined}); let m; if (!n) return null;
   const tut = () => { const m = s.match(/(\d[\d.,]*)( bin| milyon)?/); return m ? parseTRNumber(m[1]) * (m[2] === " bin" ? 1000 : m[2] ? 1e6 : 1) : 0; }, soru = Z_SORU.test(text + " " + n), W = n.split(" ");
@@ -7796,7 +7818,7 @@ async function askCore(text, doc, re) {
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
     if (!re) { const o = vNum2(sade(text)), d = /\d/.test(o) && (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(norm(o), al)) || a.type === "nakit" && /kasa|nakit/.test(norm(o))) || catFor(" " + norm(o) + " ")) ? duzeltme(o) : o; if (d !== o && d !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, d].filter(Boolean).join(" · "); } text = d; }
     text = text.replace(/(\d{1,2}) (oca|aralı|arali)[ğg]([aıi])(?!\p{L})/giu, (q, g, a, e) => g + (/^o/i.test(a) ? " ocak'" : " aralık'") + e);
-    if (!re) try { bagR = (full.length > 90 || full.includes("\n") ? taksitSatir(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
+    if (!re) try { bagR = kartSoz(text) || (full.length > 90 || full.includes("\n") ? taksitSatir(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
     if (!re && !bagR) try { bagR = zEk(text); } catch (e) { console.warn("günlük söz", e); }
     if (!re) { try { const c = bagR ? null : baglam(text); if (c && c.text && c.text !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, c.text].filter(Boolean).join(" · "); text = c.text; } else if (c && c.r) bagR = c.r; } catch (e) { console.warn("bağlam", e); } const h = bagR && bagR.actions && bagR.actions[0] && accById(bagR.actions[0].toAccountId || bagR.actions[0].accountId) || matchAccount(norm(text)); if (h) { Zc.hesap = h.id; Zc.hesapAt = Date.now(); if (h.type === "kart") { Zc.kart = h.id; Zc.kartAt = Date.now(); } } const kp = plainT(text).split(" ").map(w => w.length > 2 && !matchAccount(w) ? personFind(w) : null).find(Boolean); if (kp) { Zc.kisi = kp.id; Zc.kisiAt = Date.now(); } const fb = (S.bills || []).filter(b => !b.paid && plainT(b.name).split(" ").some(w => w.length > 2 && w !== "faturasi" && plainT(text).split(" ").some(y => y.startsWith(w.slice(0, 6))))); if (fb.length === 1) { Zc.fatura = fb[0].id; Zc.faturaAt = Date.now(); } }
     let z = bagR; if (!z) try { z = await zekaAsync(text); } catch (e) { console.warn("zeka", e); }

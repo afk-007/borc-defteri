@@ -78,7 +78,7 @@ function duzelt(text, ozel) {
     { const o = onc(i), ek = n.match(/(imdan|indan|imla|iyla|ima|ina|imi|ini|im|in|dan|tan|la|a|i)$/); // bağlam: banka adından sonra "katıma" → "kartıma", sayıdan sonra "tasitle" → "taksitle"
       if (own.has(o) && n[0] === "k" && !KART.test(n) && n.length <= 10 && !ALAN_S.has(n)) for (const c of ["kart", "karta", "karti", "kartla", "karttan", "kartim", "kartima", "kartina", "kartimdan", "kartindan", "kartimla", "kartiyla"]) if (lev(n, c, 1) <= 1) { const y = duzgun(c); deg.push([w, y]); return m[1] + y + m[4]; }
       if (/^\d+$/.test(o) && +o <= 36 && n[0] === "t" && !/^(taksit|tl|tane|ton)/.test(n)) for (const c of ["taksit", "taksitle", "taksitli"]) if (lev(n, c, 2) <= (n.length > 5 ? 2 : 1)) { deg.push([w, c]); return m[1] + c + m[4]; } }
-    if (ALAN_S.has(n) || /^kesim/.test(n)) return tok; // "hesap kesim": "kasım" yapılmaz
+    if (ALAN_S.has(n) || /^(kesim|puan)/.test(n)) return tok; // "hesap kesim": "kasım" yapılmaz
     if (alis && !(/^\p{Lu}/u.test(w) && i > 0) && !SM.has(n) && ![...own].some(o => o.length > 3 && n.startsWith(o))) { if (URUN.has(n)) return tok; let j = i + 1; while (j < all.length && !plain(all[j])) j++; const sn = plain(all[j] || ""), y = urunBul(n, w, !sn || /^(aldi[mk]|almisti[mk]|ictim|yedi[mk]|aldiydi[mk]|parasi)$/.test(sn)); if (y) { deg.push([w, y]); return m[1] + y + m[4]; } }
     const ver = y => { if (norm(y) !== n) deg.push([w, y]); return m[1] + y + m[4]; };
     const e = SM.get(n); if (e && !SIVE_SOR.has(n) && !SIVE_SOR.has(e.a) && (!SIVE_PARA.has(n) || fin || /\b(yatir|ode|yok|kalma|galma|lazim|gonder|cek|ver|var|borc|bank)/.test(ps))) { return ver(e.b); }
