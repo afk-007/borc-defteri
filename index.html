@@ -6836,6 +6836,21 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
     if ((q = s.match(/^([a-z]+?)(?:['’](?:in|un|nin|nun))? borcunun (\d[\d.,]*)( bin)?(?: ?lira\w*| ?tl|['’]?\w{1,4})? (?:odedi|getirdi|verdi|geri verdi|yatirdi)$/))) { pk = "tahsil"; k = ekKisi(q[1]); v = say(q[2], q[3]); }
     else if ((q = s.match(/^([a-z]+) borcumu (?:odedim|verdim|kapattim) (\d[\d.,]*)( bin)?(?: lira| tl)?$/) || s.match(/^([a-z]+) borcumun (\d[\d.,]*)( bin)?(?: lira\w*| tl|['’]?\w{1,4})? (?:odedim|verdim)$/))) { pk = "ode"; k = ekKisi(q[1]); v = say(q[2], q[3]); }
     if (k && k.p && v > 0) return R(k.p.name + (pk === "tahsil" ? " borcundan " + money(v) + " aldığınızı yazdım." : " için " + money(v) + " ödemenizi yazdım."), [{op:"person_tx", personName:k.p.name, pkind:pk, accountId:null, amount:v, date:parseDate(n)}]); }
+  // altın / döviz nakit alınıp bozduruldu: alış kasadan çıkar, bozdurma kasaya girer ("5 gram" miktardır, tutar değil)
+  if (!soru && kasa && (!a || a.id === kasa.id) && /\b(altin\w*|dolar\w*|euro\w*|doviz\w*|sterlin\w*|gumus\w*|ceyrek)\b/.test(n) && /\b(nakit|kasadan|kasaya|kasama|elden)\b/.test(n) && !/\b(liradan|kurdan|tanesi|tanesini)\b/.test(n)) {
+    const al = /\b(aldim|aldik)\b/.test(n), sat = /\b(bozdurdum|bozdurduk|sattim|sattik)\b/.test(n);
+    if (al !== sat) { const q = s.match(/(\d[\d.,]*)( bin)? ?(?:lira\w*|tl)\b/) || s.match(/(\d[\d.,]*)( bin)\b/) || s.match(/(\d[\d.,]{2,})()(?! ?(?:gram|gr|adet|tane|dolar|euro|sterlin))(?![\d.,])/); const v = q ? say(q[1], q[2]) : 0;
+      if (v > 0) return R((al ? "Alış" : "Bozdurma") + ": kasaya " + (al ? "gider " : "gelir ") + money(v) + " yazdım.", [{op:"add", accountId:kasa.id, kind:al ? "gider" : "gelir", amount:v, date:parseDate(n), installments:1, desc:al ? "Altın / döviz alışı" : "Altın / döviz bozdurma", category:""}]); } }
+  // "garantiden netflix 230 çekmişler": bankanın kestiği tutar olmuş bir harcamadır, duyum değil
+  if (!soru && a && a.type !== "kredi" && a.type !== "nakit" && /\b(cekmisler|kesmisler|cekilmis|kesilmis|yansimis|yansitmislar)$/.test(n) && !/\b(aidat\w*|faiz\w*|ucret\w*|komisyon\w*|masraf\w*|ceza\w*|vergi\w*)\b/.test(n)) { const q = s.replace(a.last4 || "-", " ").match(/(\d[\d.,]*)( bin)?/); if (q) { const v = say(q[1], q[2]); if (v > 0) return R(kisa(a) + ": " + money(v) + " kesinti yazdım.", [{op:"add", accountId:a.id, kind:a.type === "kart" ? "harcama" : "cekim", amount:v, date:parseDate(n), installments:1, desc:"Banka kesintisi", category:""}]); } }
+  // "450 değil 540 olacak", "yanlışlıkla 450 yazmışım doğrusu 540": o tutarlı son kayıt düzeltilir, hatırlatma açılmaz
+  { let q, eski = 0, yeni = 0;
+    if ((q = n.match(/^(?:yok |hayir |pardon |yanlis\w* )?(\d+) (?:lira |tl )?degil (\d+)(?: lira| tl)?(?: olacak\w*| olmali| yap| olsun)?$/) || n.match(/^yanlis\w* (\d+) (?:lira |tl )?(?:yazmisim|demisim|girmisim|yazdim|dedim|girdim|olmus) (?:dogrusu )?(\d+)(?: lira| tl)?(?: olacak\w*| olmali| yap| olsun)?$/))) { eski = +q[1]; yeni = +q[2]; }
+    else if ((q = n.match(/^yanlis(?: olmus| yazdim| yazmisim)? (\d+)(?: lira| tl)? (?:olacak\w*|olmaliydi|olmali)$/))) yeni = +q[1];
+    if (yeni > 0) { const l = S.tx.slice().sort((x, y) => y.created - x.created), t = eski ? l.slice(0, 30).find(x => x.amount === eski) : l[0];
+      if (t) return R("Tutarı " + money(t.amount) + " yerine " + money(yeni) + " yaptım.", [{op:"edit_tx", txId:t.id, amount:yeni}]);
+      if (eski && /^yanlis|olacak\w*$|olmali$/.test(n)) return R(money(eski) + " tutarlı bir kayıt bulamadım; hiçbir şeyi değiştirmedim.", []);
+      } }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8926,7 +8941,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612301710";
+const APP_VER = "202612301735";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
