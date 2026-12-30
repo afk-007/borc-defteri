@@ -700,6 +700,8 @@ function kmhRate(a) {
 // bankanın verdiği kullanılabilir limit (a.bankSync) esas alınır; yalnız ondan sonraki hareketler eklenir ya da düşülür
 const afterSync = (t, b) => !t.adj && !t.remInst && !t.inSync && !POINTS.has(t.kind) && (t.date > b.date || (!!b.at && t.date === b.date && (t.created || 0) > b.at));
 const sinceSync = (id, b) => S.tx.reduce((s, t) => t.accountId === id && afterSync(t, b) ? s + signed(t) : s, 0);
+// BDDK 19 Kasım 2026 kararı (basından; resmî metin açılamadı): 100 bine kadar %20, 200 bine kadar %30, üstü %40
+const asgariOran = limit => limit <= 100000 ? 0.2 : limit <= 200000 ? 0.3 : 0.4;
 function cardCalc(a, T) {
   const txs = S.tx.filter(t => t.accountId === a.id);
   const opening = +a.opening || 0, limit = +a.limit || 0;
@@ -728,7 +730,7 @@ function cardCalc(a, T) {
   const unbilled = Math.max(0, allDebits - billed);
   const stmt = Math.max(0, billed - creditsUpTo(T));
   const rateInfo = cardRate(a, stmt), rate = rateInfo.rate;
-  const minRatio = +a.minPct > 0 ? +a.minPct / 100 : limit < 50000 ? 0.2 : 0.4;
+  const minRatio = +a.minPct > 0 ? +a.minPct / 100 : asgariOran(limit);
   const min = stmt * minRatio;
   const interestIfMin = Math.max(0, stmt - min) * rate / 100 * TAX;
   let overdueAmt = 0;
@@ -2515,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612301811 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612301819 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -3322,7 +3324,7 @@ function accFormHTML(a, ftype) {
     h += `<div class="grid2">${fld("a-limit", "Kart limiti (₺)", v.limit, dec)}${fld("a-last4", "Son 4 hane", v.last4, 'inputmode="numeric" maxlength="4"')}</div>
       <div class="grid2">${fld("a-sd", "Hesap kesim günü", v.statementDay, 'inputmode="numeric" required')}${fld("a-dd", "Son ödeme günü", v.dueDay, 'inputmode="numeric" required')}</div>
       <div class="grid2">${fld("a-rate", "Akdi faiz (aylık %)", v.rate ?? 3.5, dec)}${fld("a-open", "Güncel toplam borç (₺)", v.opening ?? 0, dec)}</div>
-      <div class="grid2">${fld("a-points", "Mevcut puan", v.pointsOpening ?? 0, 'inputmode="decimal"', "1 puan = 1 ₺")}${fld("a-minpct", "Asgari ödeme oranı (%)", v.minPct || "", 'inputmode="decimal" placeholder="Otomatik"', "Boşsa BDDK: limit 50 bin altı %20, üstü %40")}</div>`;
+      <div class="grid2">${fld("a-points", "Mevcut puan", v.pointsOpening ?? 0, 'inputmode="decimal"', "1 puan = 1 ₺")}${fld("a-minpct", "Asgari ödeme oranı (%)", v.minPct || "", 'inputmode="decimal" placeholder="Otomatik"', "Boşsa BDDK kuralı: limit 100 bine kadar %20, 200 bine kadar %30, üstü %40.")}</div>`;
   } else if (t === "nakit") {
     h += fld("a-open", "Kasadaki başlangıç tutarı (₺)", v.opening ?? 0, dec, "Elinizdeki nakit. Gelir ve giderleri ekledikçe güncellenir.");
   } else if (t === "kmh") {
@@ -5634,6 +5636,13 @@ function applyCore(actions) {
       const c = cardCalc(a, today()), d = r2(target - c.stmt); if (Math.abs(d) <= 0.5) continue;
       const t = {id:uid(), accountId:a.id, kind:d > 0 ? "harcama" : "odeme", amount:Math.abs(d), date:iso(d > 0 ? c.lastSt : today()), installments:1, desc:"Ekstre düzeltme (söylenen " + money0(target) + ")", category:"", adj:true, created:Date.now()};
       putTx(t); out.push({op:"add", tx:t}); continue; }
+    if (x.op === "old_inst") { // önceden başlamış taksit: her ekstreye bir aylık tutar yansır. Borca zaten dahilse aynı tutar "düzeltme" ile bugünkü ekstreden çıkarılır, toplam borç değişmez
+      const c = accById(x.accountId), per = r2(+x.perMonth), left = Math.round(+x.left); if (!c || c.type !== "kart" || !(per > 0) || !(left >= 1 && left <= 36)) continue;
+      const nm = String(x.desc || "Taksit").slice(0, 60), key = "el:" + norm(nm) + ":" + per, tut = r2(per * left), gun = iso(today()), dahil = !!x.dahil;
+      S.tx.filter(t => t.accountId === c.id && t.remInst === key).forEach(t => { removeTx(t.id); });
+      const t = {id:uid(), accountId:c.id, kind:"harcama", amount:tut, date:gun, installments:left, desc:(nm + " · kalan " + left + " taksit (" + left + "×" + String(per).replace(".", ",") + ")").slice(0, 80), category:"", remInst:key, created:Date.now()}; putTx(t); out.push({op:"add", tx:t});
+      if (dahil) { const d = {id:uid(), accountId:c.id, kind:"odeme", amount:tut, date:gun, installments:1, desc:"Borcun içindeki kalan taksitler sonraki ekstrelere taşındı", category:"", adj:true, remInst:key, created:Date.now()}; putTx(d); out.push({op:"add", tx:d}); }
+      continue; }
     if (x.op === "statement") { // ekstre: kart eşleştirme, limit, bütün faiz oranları, asgari oranı, günler ve harcama satırları hesaba işlenir
       const c4s = (Array.isArray(x.cardNumbers) ? x.cardNumbers : []).map(v => String(v).replace(/\D/g, "").slice(-4)).filter(v => v.length === 4);
       let a = accById(String(x.accountId));
@@ -6114,7 +6123,7 @@ function autoMemory(tag, text) {
   if (old) S.memory = list.map(m => m.tag === tag ? {...m, text, at:Date.now()} : m); else S.memory = list.concat([{id:uid(), text, tag, at:Date.now()}]);
   saveAccounts();
 }
-const NO_LEARN = new Set(["add_account", "hotel_set_account", "delete", "edit_tx", "pay_bill", "delete_bill", "edit_bill", "forget", "delete_account", "delete_recurring", "delete_hotel_payment", "delete_hotel_charge", "delete_elec", "edit_account", "update_person"]);
+const NO_LEARN = new Set(["old_inst", "add_account", "hotel_set_account", "delete", "edit_tx", "pay_bill", "delete_bill", "edit_bill", "forget", "delete_account", "delete_recurring", "delete_hotel_payment", "delete_hotel_charge", "delete_elec", "edit_account", "update_person"]);
 function learn(text, result) {
   if (((result && result.actions) || []).some(x => x && /_(note|track)$/.test(x.op))) return; // tarihli notlar kalıp olarak tekrar edilmez
   const acts = (result && result.actions) || [];
@@ -6868,6 +6877,16 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
       if (t) return R("Tutarı " + money(t.amount) + " yerine " + money(yeni) + " yaptım.", [{op:"edit_tx", txId:t.id, amount:yeni}]);
       if (eski && /^yanlis|olacak\w*$|olmali$/.test(n)) return R(money(eski) + " tutarlı bir kayıt bulamadım; hiçbir şeyi değiştirmedim.", []);
       } }
+  // "garantide telefon taksidi aylık 500, 6 taksit kaldı": uygulamadan önce başlamış taksit
+  if (!soru && /\btaksi\w*/.test(n) && /\b(kaldi|kalan|daha|devam\w*|onceden|eski)\b/.test(n) && !/\b(taksitle|aldim|aldik|cektim)\b/.test(n)) {
+    const left = s.match(/(\d{1,2}) ?(?:ay |tane |adet )?taksi\w*/) || s.match(/taksi\w*[^\d]{0,12}?(\d{1,2}) ay\b/) || s.match(/(\d{1,2}) ay (?:daha|kaldi)/);
+    if (left && a && a.type === "kart") { let kalanMetin = s.replace(left[0], " "); if (a.last4) kalanMetin = kalanMetin.replace(a.last4, " ");
+      const top = kalanMetin.match(/(?:toplam|kalan borc\w*) (\d[\d.,]*)( bin)?/), ay = kalanMetin.match(/(?:aylik|ayda|her ay|taksi\w* tutari) (\d[\d.,]*)( bin)?/) || (!top && kalanMetin.match(/(\d[\d.,]*)( bin)?/));
+      const L = +left[1], per = ay ? say(ay[1], ay[2]) : top ? r2(say(top[1], top[2]) / L) : 0;
+      if (per > 0 && L >= 1 && L <= 36) { const ad = (n.match(/\b(telefon|televizyon|tv|buzdolabi|mobilya|camasir|bilgisayar|beyaz esya|tatil|okul|sigorta|lastik)\w*/) || [])[1] || "Eski alışveriş"; const r = eskiTaksit(a, [{ad:ad.charAt(0).toLocaleUpperCase("tr") + ad.slice(1), per, left:L}]); return R(r.reply, r.actions); } }
+  }
+  if (!soru && /\btaksi\w*/.test(n) && /\bborca dahil degil\w*/.test(n)) { const son = S.tx.filter(t => t.adj && String(t.remInst || "").startsWith("el:")).sort((x, y) => y.created - x.created); const t0 = son[0];
+    if (t0) { const grup = son.filter(t => t.created > t0.created - 3000); return R("Düzelttim: bu taksitler artık borca ekli.", grup.map(t => ({op:"delete", txId:t.id}))); } return R("Borca dahil saydığım bir taksit kaydı bulamadım.", []); }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -6956,6 +6975,29 @@ function cezaKaydi(tutar, teblig, plaka, varsayildi) {
   if ((S.bills || []).some(b => !b.paid && b.name === ad && Math.abs(b.amount - tutar) < .01)) return {reply:"Bu ceza zaten kayıtlı; ikinci kez eklemedim.", actions:[]};
   return {reply:ad + " kaydedildi: " + money(tutar) + ". " + fmtDY(parseISO(ind.son)) + " gününe kadar ödenirse " + money(ind.tutar) + " (yüzde 25 indirim). O günden bir gün önce hatırlatırım." + (varsayildi ? " Tebliğ tarihini bugün saydım; farklıysa “geri al” deyip tarihiyle yeniden söyleyin." : ""), actions:[{op:"add_bill", name:ad, amount:tutar, due:ind.son, category:"Araç", indirim:ind}]}; }
 /* Metin bir fatura, ceza, vergi ya da ödeme belgesiyse {reply, actions}; emin değilse null. */
+// kart borcunun içinde mi: girilen borç kalan taksitleri karşılıyorsa bankadaki gibi içinde sayılır
+function eskiTaksit(kart, liste) {
+  let kalan = cardCalc(kart, today()).debt; const acts = liste.map(x => { const tut = r2(x.per * x.left), dahil = kalan >= tut - .01; if (dahil) kalan -= tut; return {op:"old_inst", accountId:kart.id, desc:x.ad, perMonth:x.per, left:x.left, dahil}; });
+  const ic = acts.filter(a => a.dahil).length, satir = liste.map(x => "• " + x.ad + ": " + x.left + " taksit × " + money(x.per));
+  return {reply:accName(kart) + " için kalan taksitleri yazdım:\n" + satir.join("\n") + "\nHer ekstrede bir taksit yansıyacak; kullanılabilir limit ödedikçe açılır.\n" + (ic === acts.length ? "Bu tutarlar kartın borcunun içinde saydım, toplam borç değişmedi. Değilse “taksit borca dahil değildi” deyin." : ic ? "Bir kısmı borcun içindeydi, kalanı borca ekledim." : "Girili borç bunları karşılamadığı için borca ekledim."), actions:acts};
+}
+// ekstreden kopyalanan ya da fotoğraftan okunan "… 500,00 3/6 taksit" satırları: kalan taksitler çıkarılır
+function taksitSatir(metin) {
+  if (!/taksi/i.test(String(metin))) return null;
+  const liste = [];
+  for (const raw of String(metin).split("\n").slice(0, 300)) {
+    const q = raw.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\.?\s*taksi\w*/i) || raw.match(/taksi\w*\s*:?\s*(\d{1,2})\s*\/\s*(\d{1,2})(?![\/.\d])/i); if (!q) continue;
+    const no = +q[1], top = +q[2]; if (!(top > no && no >= 1 && top <= 36)) continue;
+    const yalin = raw.replace(/\([^)]*\)/g, " "), para = [...yalin.matchAll(/\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}/g)]; if (!para.length) continue;
+    const per = parseTRNumber(para[0][0]); if (!(per > 0)) continue;
+    const ad = yalin.slice(0, para[0].index).replace(/\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "Taksit";
+    liste.push({ad, per, left:top - no});
+  }
+  if (!liste.length) return null;
+  const kartlar = S.accounts.filter(a => a.type === "kart" && !a.closed), bas = String(metin).split("\n").slice(0, 8).join(" "), m = matchAccount(bas), k = m && m.type === "kart" ? m : kartlar.length === 1 ? kartlar[0] : null;
+  if (!k) return {reply:"Metinde " + liste.length + " taksitli satır gördüm ama hangi karta ait olduğunu anlayamadım. Başına kart adını yazıp yeniden gönderin.", actions:[]};
+  return eskiTaksit(k, liste);
+}
 function belgeOku(metin) {
   const ham = String(metin || ""), n = ham.split("\n").map(x => plainBelge(x)).join("\n"), tek = n.replace(/\n/g, " "); if (n.length < 40) return null;
   const acik = () => (S.bills || []).filter(b => !b.paid && b.dir !== "alacak"), plaka = (ham.match(/\b(\d{2}\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4})\b/) || [])[1] || "";
@@ -7079,7 +7121,8 @@ function ekSoz(n, R) {
 // "100 liranın 3'te biri": sayı düzelticiye uğramadan yanıtlanır, hiçbir şey yazmaz
 function kesirSor(t) { const m = plainBelge(t).match(/^\s*(\d[\d.]*)(?: (?:lira|tl)\w*)? (\d+) ?['’]?(?:te|ta|de|da) (\d+|biri|ikisi|ucu)(?: ?(?:ne|kac)(?: kadar| eder)?)?\s*\??$/); if (!m || !+m[2]) return null; const v = parseTRNumber(m[1]), pay = {biri:1, ikisi:2, ucu:3}[m[3]] || +m[3]; return {reply:money(r2(v * pay / +m[2])) + ".", actions:[]}; }
 /* Taksit söyleyişleri tek biçime çevrilir: "3 ay taksitle", "taksit sayısı 3", "üçe böldürdüm", "aylık 2000'den 3 taksit", "3 x 2000" */
-function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "altıya":6, "yediye":7, "sekize":8, "dokuza":9, "ona":10, "on ikiye":12}, sayi = x => parseTRNumber(x);
+function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "altıya":6, "yediye":7, "sekize":8, "dokuza":9, "ona":10, "on ikiye":12}, sayi = x => parseTRNumber(x); if (/taksi/iu.test(t) && /(kaldı|kaldi|kalan|daha|devam|önceden|onceden|eski)/iu.test(t)) return t; // başlamış taksitte aylık tutar toplama çevrilmez
+ 
   t = t.replace(/(\d{1,2}) ay(?:a|lık)? taksit/giu, "$1 taksit").replace(/taksit sayısı (\d{1,2})(?!\d)/giu, "$1 taksit").replace(/(?<!\p{L})(on ikiye|ikiye|üçe|dörde|beşe|altıya|yediye|sekize|dokuza) böl(?:dür|dürdüm|üp|dürttüm)\p{L}*/giu, (q, k) => S1[k.toLocaleLowerCase("tr")] + " taksit");
   t = t.replace(/aylık (\d[\d.,]*)(?: ?(?:lira|tl))?(?:['’]?(?:dan|den)| liradan)? (\d{1,2}) taksit/giu, (q, a, k) => String(r2(sayi(a) * +k)).replace(".", ",") + " lira " + k + " taksit");
   return t.replace(/(?<![\d.,])(\d{1,3}) ?[x×*] ?(\d[\d.,]*)(?: ?(?:lira|tl))?(?![\d])/giu, (q, k, a) => String(r2(+k * sayi(a))).replace(".", ",") + " lira"); }
@@ -7671,7 +7714,7 @@ async function askCore(text, doc, re) {
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
     if (!re) { const o = vNum2(sade(text)), d = /\d/.test(o) && (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(norm(o), al)) || a.type === "nakit" && /kasa|nakit/.test(norm(o))) || catFor(" " + norm(o) + " ")) ? duzeltme(o) : o; if (d !== o && d !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, d].filter(Boolean).join(" · "); } text = d; }
     text = text.replace(/(\d{1,2}) (oca|aralı|arali)[ğg]([aıi])(?!\p{L})/giu, (q, g, a, e) => g + (/^o/i.test(a) ? " ocak'" : " aralık'") + e);
-    if (!re) try { bagR = (full.length > 90 || full.includes("\n") ? belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
+    if (!re) try { bagR = (full.length > 90 || full.includes("\n") ? taksitSatir(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
     if (!re && !bagR) try { bagR = zEk(text); } catch (e) { console.warn("günlük söz", e); }
     if (!re) { try { const c = bagR ? null : baglam(text); if (c && c.text && c.text !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, c.text].filter(Boolean).join(" · "); text = c.text; } else if (c && c.r) bagR = c.r; } catch (e) { console.warn("bağlam", e); } const h = bagR && bagR.actions && bagR.actions[0] && accById(bagR.actions[0].toAccountId || bagR.actions[0].accountId) || matchAccount(norm(text)); if (h) { Zc.hesap = h.id; Zc.hesapAt = Date.now(); if (h.type === "kart") { Zc.kart = h.id; Zc.kartAt = Date.now(); } } const kp = plainT(text).split(" ").map(w => w.length > 2 && !matchAccount(w) ? personFind(w) : null).find(Boolean); if (kp) { Zc.kisi = kp.id; Zc.kisiAt = Date.now(); } const fb = (S.bills || []).filter(b => !b.paid && plainT(b.name).split(" ").some(w => w.length > 2 && w !== "faturasi" && plainT(text).split(" ").some(y => y.startsWith(w.slice(0, 6))))); if (fb.length === 1) { Zc.fatura = fb[0].id; Zc.faturaAt = Date.now(); } }
     let z = bagR; if (!z) try { z = await zekaAsync(text); } catch (e) { console.warn("zeka", e); }
@@ -7713,7 +7756,7 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { stx = stmtParse(await docText(doc)); } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const dt = await docText(doc), b = belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = !doc.pdf && (b.actions || []).length ? {...b, reply:b.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = taksitSatir(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = !doc.pdf && (b.actions || []).length ? {...b, reply:b.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
