@@ -6750,6 +6750,8 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
       return R(ad + ": " + money(v) + (pk === "borc_ver" ? " size borçlu diye yazdım." : " borcunuz olarak yazdım."), [{op:"person_tx", personName:ad, pkind:pk, accountId:acc ? acc.id : null, amount:v, date:parseDate(n)}]); } }
   // satıştan elde para: gelirdir, gider değil
   if (!soru && kasa && /\b(sattim|sattik|satildi)\b/.test(n) && /\b(nakit|elden|kasaya|kasada|pesin)\b/.test(n) && !/\bsto[kg]|teklif|veresiye/.test(n) && !(S.stok || []).some(p => plainT(p.ad).split(" ").some(w => w.length > 2 && n.includes(w.slice(0, 5)))) && (m = s.match(/(\d[\d.,]*)( bin)?(?: lira\w*| tl)?/))) { const v = say(m[1], m[2]); if (v > 0) { const ad = baslik(text.replace(/\d[\d.,]*\s*(?:bin\s*)?(?:lira\p{L}*|tl)?|(?<!\p{L})(?:nakit|elden|kasaya|peşin|sattım|sattık|satıldı)(?!\p{L})/giu, " ").replace(/\s+/g, " ").trim()) || "Satış"; return R(money(v) + " satış geliri olarak kasaya yazdım: " + ad + ".", [{op:"add", accountId:kasa.id, kind:"gelir", amount:v, date:parseDate(n), installments:1, desc:ad + " satışı", category:"Gelir"}]); } }
+  // "not defteri aldım", "otel terliği aldım": başka bölümün sözü ürün adının parçasıysa bu bir alışveriştir
+  if (!soru && a && a.type !== "kredi" && /\b(aldim|aldik)$/.test(n) && /\b(not|muayene|teklif|zes|otel|kiralik|hedef|stok|sayac|liste|randevu|ceza|vergi)\b [a-z]+(?: [a-z]+)? (aldim|aldik)$/.test(n) && !/borc|odunc|faiz|puan|iade|taksit|fatura|maas|kira |ucreti/.test(n) && (m = s.match(/(\d[\d.,]*)( bin)? ?(?:lira|tl)\w*/))) { const v = say(m[1], m[2]), kind = {kart:"harcama", kmh:"cekim", nakit:"gider"}[a.type], ad = baslik(text.trim().split(/\s+/).slice(-3, -1).join(" ")); if (v > 0) return R("Kaydettim: " + money(v) + ", " + ad + ", " + kisa(a) + ".", [{op:"add", accountId:a.id, kind, amount:v, date:parseDate(n), installments:1, desc:ad, category:catFor(" " + plainT(ad) + " ")}]); }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -8840,7 +8842,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612301504";
+const APP_VER = "202612301510";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
