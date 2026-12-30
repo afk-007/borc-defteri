@@ -2517,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612301835 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612301917 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4314,6 +4314,54 @@ const trNum = s => { const m = String(s || "").match(/-?[\d.]+,\d{2}/); return m
 const trDay = s => { const m = String(s || "").match(/(\d{2})[./](\d{2})[./](\d{4})/); return m ? m[3] + "-" + m[2] + "-" + m[1] : null; };
 const STMT_CAT = [[/tatli|pastane|kuruyemis|kafe|cafe|restoran|lokanta|firin|bufe/, "Yeme-içme"], [/cinema|sinema|biletinial|biletix|passo/, "Eğlence"], [/robot|elektronik|yazilim|openai|google|apple|microsoft|bilisim/, "Teknoloji"], [/amazon|pazarama|trendyol|hepsiburada|n11|ciceksepeti/, "E-Ticaret"], [/vergi|belediye/, "Fatura"], [/giyim|moda|tekstil/, "Giyim"], [/oto servis|otomotiv/, "Araç"], [/akaryakit|petrol/, "Akaryakıt"]];
 const stmtCat = n => (STMT_CAT.find(x => x[0].test(n)) || [])[1] || catFor(" " + n + " ") || "Diğer";
+// ---- tanınmayan banka biçimleri için genel kart ekstresi okuyucu: her şey telefonda, dışarı bir şey gitmez
+const GE_AYLAR = ["ocak", "subat", "mart", "nisan", "mayis", "haziran", "temmuz", "agustos", "eylul", "ekim", "kasim", "aralik"];
+const gTarih = "(\\d{1,2}[./-]\\d{1,2}[./-]\\d{4}|\\d{1,2} (?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık|OCAK|ŞUBAT|MART|NİSAN|MAYIS|HAZİRAN|TEMMUZ|AĞUSTOS|EYLÜL|EKİM|KASIM|ARALIK) \\d{4})";
+const gPara = "([+-]?\\d{1,3}(?:\\.\\d{3})*,\\d{2}-?|[+-]?\\d+,\\d{2}-?)";
+function gGun(x) { const m = String(x || "").match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/); if (m) return m[3] + "-" + pad(+m[2]) + "-" + pad(+m[1]); const q = String(x || "").match(/^(\d{1,2}) (\S+) (\d{4})$/); if (!q) return null; const ay = GE_AYLAR.indexOf(norm(q[2])); return ay < 0 ? null : q[3] + "-" + pad(ay + 1) + "-" + pad(+q[1]); }
+const gKesinti = /\bfaiz\b|^faiz|\bkkdf\b|\bbsmv\b|aidat|kart ucreti|yillik ucret|uyelik ucreti|hesap isletim|komisyon|masraf|(sms|ekstre|limit asim) ucret/;
+function gHesapBul(t, tip) {
+  const adaylar = S.accounts.filter(a => a.type === tip && !a.closed), bas = t.slice(0, 1500);
+  const nolar = [...bas.matchAll(/(?:\d{4}[ -]?)?[*Xx•]{2,}[ *Xx•-]*(\d{4})/g)].map(m => m[1]), no = adaylar.filter(a => nolar.some(c => a.last4 === c || (a.cards || []).includes(c)));
+  if (no.length === 1) return no[0];
+  const b = adaylar.filter(a => { const ilk = norm(a.bank || "").split(" ")[0]; return ilk.length > 2 && norm(bas).includes(ilk); });
+  return b.length === 1 ? b[0] : null;
+}
+function genelEkstre(t) {
+  const bul = (etiket, ne) => { const m = t.match(new RegExp("(?:" + etiket + ")[^\\d\\n+-]{0,25}" + ne, "i")); return m ? m[1] : null; }, para = x => x == null ? null : Math.abs(trNum(x));
+  const st = gGun(bul("Hesap Kesim Tarihi|Ekstre Kesim Tarihi|Ekstre Tarihi", gTarih)), due = gGun(bul("Son Ödeme Tarihi|SON ÖDEME TARİHİ", gTarih));
+  const debt = para(bul("Dönem Borcu(?:nuz)?|DÖNEM BORCU|Ekstre Borcu|Hesap Özeti Borcu|Toplam Borç|TOPLAM BORÇ", gPara)); if (!st || !due || debt == null) return null;
+  const a = gHesapBul(t, "kart"); if (!a) return null;
+  const limit = para(bul("(?<!Kullanılabilir )(?<!Nakit (?:Avans |Çekme )?)(?:Toplam )?Kart Limiti(?:niz)?|(?<!Kullanılabilir )KART LİMİTİ", gPara));
+  const avail = para(bul("Kullanılabilir (?:Kart )?Limit(?:i|iniz)?|KULLANILABİLİR (?:KART )?LİMİT", gPara));
+  const prev = para(bul("Önceki (?:Dönem|Ekstre) Borcu(?:nuz)?|Devreden (?:Borç|Bakiye)|Önceki Dönemden Devir|ÖNCEKİ DÖNEM BORCU", gPara));
+  const satirRe = new RegExp("^\\W{0,3}" + gTarih + "(?: \\d{1,2}[./-]\\d{1,2}[./-]\\d{4})? (.+?) " + gPara + "(?: ?(?:TL|TRY))?(?= |$)(.*)$"), lines = [];
+  for (const ham of t.split("\n")) {
+    const m = ham.match(satirRe); if (!m) continue;
+    const date = gGun(m[1]); if (!date || date > st) continue;
+    let desc = m[2].trim(); const kalanKisim = m[4] || "", ix = (kalanKisim + " " + desc).match(/(\d{1,2}) ?\/ ?(\d{1,2}) ?(?:\.? ?taksi\w*)?/i);
+    const taksitli = ix && /taksi/i.test(ham) && +ix[2] > 1 && +ix[1] >= 1 && +ix[1] <= +ix[2] && +ix[2] <= 36;
+    desc = desc.replace(/\(?\d{1,2} ?\/ ?\d{1,2} ?(?:taksi\w*)?\)?/i, "").replace(/\s+/g, " ").trim().slice(0, 70); const d = norm(desc);
+    if (/(onceki|devreden|donem borcu|asgari|toplam|limit)/.test(d)) continue;
+    const v = trNum(m[3]), arti = /^\+|-$/.test(m[3]) || /^-/.test(m[3]);
+    const type = /odeme(?!.*ucret)|tahsilat|tesekkur|hesaptan aktarim/.test(d) && !gKesinti.test(d) ? "odeme" : /iade|iptal/.test(d) || arti ? "iade" : gKesinti.test(d) ? "faiz" : /nakit (cekme|avans|cekim)/.test(d) ? "nakit" : "harcama";
+    lines.push({date, desc, amount:Math.abs(v), type, local:true, category:type === "harcama" ? stmtCat(d) : "", ...(taksitli ? {installment:{no:+ix[1], total:+ix[2]}} : {})});
+  }
+  const top = r2((prev || 0) + lines.reduce((s, l) => s + (l.type === "odeme" || l.type === "iade" ? -l.amount : l.amount), 0));
+  const onceki = ((a.statements || []).find(x => x.date === st && x.prev) || {}).prev || iso(lastStatement(+a.statementDay || 1, addDays(parseISO(st), -5)));
+  return {op:"statement", local:true, genel:true, accountId:a.id, cardNumbers:[], statementDate:st, previousDate:onceki, dueDate:due, statementDebt:debt, minPayment:para(bul("Asgari (?:Ödeme )?Tutar[ıi]?(?:nız)?|ASGARİ (?:ÖDEME )?TUTARI?|Asgari Ödeme", gPara)),
+    limit:limit || null, availableLimit:avail, previousBalance:prev, lines, checked:lines.length > 0 && Math.abs(top - debt) < 1};
+}
+// kredili mevduat / ek hesap ekstresinden bankanın kestiği faiz, vergi ve ücretler
+function kesintiOku(t) {
+  if (!/ek hesap|kmh|kredili mevduat|hesap hareket|hesap ekstresi/i.test(t) || /son ödeme tarihi/i.test(t)) return null;
+  const a = gHesapBul(t, "kmh") || (S.accounts.filter(x => x.type === "kmh").length === 1 && /ek hesap|kmh|kredili mevduat/i.test(t) ? S.accounts.find(x => x.type === "kmh") : null); if (!a) return null;
+  const re = new RegExp("^\\W{0,3}" + gTarih + " (.+?) " + gPara), acts = [], satir = []; let top = 0;
+  for (const ham of t.split("\n")) { const m = ham.match(re); if (!m) continue; const date = gGun(m[1]), desc = m[2].trim().slice(0, 60), v = Math.abs(trNum(m[3])); if (!date || !(v > 0) || !gKesinti.test(norm(desc))) continue;
+    if (S.tx.some(x => x.accountId === a.id && x.date === date && Math.abs(x.amount - v) < .011)) continue;
+    acts.push({op:"add", accountId:a.id, kind:"faiz", amount:v, date, installments:1, desc, category:""}); satir.push("• " + fmtDY(parseISO(date)) + " " + desc + ": " + money(v)); top = r2(top + v); }
+  return acts.length ? {reply:accName(a) + " ekstresinden " + acts.length + " kesinti yazdım, toplam " + money(top) + ":\n" + satir.slice(0, 15).join("\n"), actions:acts.slice(0, 40)} : null;
+}
 function stmtParse(text) {
   const t = String(text), after = re => { const m = t.match(re); return m ? m[1] : null; }, D = "(\\d{2}[./]\\d{2}[./]\\d{4})", N = "\\*?(-?[\\d.]+,\\d{2})";
   const kart = re => S.accounts.filter(a => a.type === "kart" && re.test(norm(a.bank || "")));
@@ -4341,11 +4389,13 @@ function stmtParse(text) {
     const prev = g("ÖNCEKİ DÖNEMDEN DEVİR"), pay = g("YAPILAN ÖDEMELER"), fee = g("FAİZ VE ÜCRETLER"), spend = g("DÖNEM EKSTRE TOPLAMI");
     return {op:"statement", local:true, accountId:a.id, cardNumbers:[], statementDate:st, previousDate:prevSt(a, st), dueDate:trDay(after(new RegExp("Son Ödeme Tarihi:?\\s*" + D))), statementDebt:r2(prev - pay + spend + fee), previousBalance:prev, totals:{spend, fee, pay}, lines:[], checked:true};
   }
-  return null;
+  return genelEkstre(t);
 }
 function stmtReply(x) {
   const a = accById(x.accountId), c = computeAll().by[a.id], post = S.tx.filter(t => t.accountId === a.id && t.date > x.statementDate && !t.adj && !t.remInst && !POINTS.has(t.kind));
-  return "Ekstreyi telefonda okudum, dışarı bir şey göndermedim.\n" + accName(a) + " · " + fmtDY(parseISO(x.statementDate)) + "\nEkstre borcu " + money(x.statementDebt) + (x.minPayment ? ", asgari " + money(x.minPayment) : "") + ", son ödeme " + fmtDY(parseISO(x.dueDate)) + ".\n"
+  const kes = (x.lines || []).filter(l => l.type === "faiz"), tk = (x.lines || []).filter(l => l.installment);
+  const ek = (kes.length ? "Aidat, faiz ve kesintiler: " + kes.slice(0, 8).map(l => l.desc + " " + money(l.amount)).join(", ") + ".\n" : "") + (tk.length ? tk.length + " taksitli satır okudum; kalanları sonraki ekstrelere yazdım.\n" : "") + (x.genel && !x.checked ? "Bu banka biçimini tam tanımıyorum; rakamları ekstreyle karşılaştırın. Yanlışsa “geri al” deyin.\n" : "");
+  return ek + "Ekstreyi telefonda okudum, dışarı bir şey göndermedim.\n" + accName(a) + " · " + fmtDY(parseISO(x.statementDate)) + "\nEkstre borcu " + money(x.statementDebt) + (x.minPayment ? ", asgari " + money(x.minPayment) : "") + ", son ödeme " + fmtDY(parseISO(x.dueDate)) + ".\n"
     + (post.length ? "Ekstreden sonraki " + post.length + " hareketi üzerine ekledim.\n" : "") + (x.leftInstallments ? "Sonraki aylara kalan taksit " + money(x.leftInstallments) + ".\n" : "")
     + (x.availableLimit != null ? "Kullanılabilir limit " + money(c.avail) + "." : "Bu ekstrede kullanılabilir limit ve kalan taksit yazmıyor; şimdilik " + money(c.avail) + " hesaplandı. Banka uygulamasındaki rakamı kart ayrıntısından girerseniz birebir eşitlenir.") + (x.checked ? "" : "\nSatırların toplamı ekstre borcunu tutmadı; farkı düzeltme olarak yazdım.");
 }
@@ -5677,7 +5727,7 @@ function applyCore(actions) {
       out.push({op:"restore", coll:"accounts", prev:a, label:"Ekstre işlendi: " + accName(a) + (bits.length ? " · " + bits.join(" · ") : " · değişen bilgi yok")});
       const newest = !(a.statements || []).some(s => s.date > rec.date);
       if (x.local && a.type === "kart" && newest) { // önceki ekstreden kalan taksit tahminleri ve bu dönemin elle düzeltmeleri artık gereksiz: gerçek satırlar geliyor
-        const old = S.tx.filter(t => t.accountId === a.id && (t.remInst || (t.adj && !POINTS.has(t.kind) && t.date > x.previousDate && t.date <= rec.date)));
+        const old = S.tx.filter(t => t.accountId === a.id && (t.remInst && (!String(t.remInst).startsWith("el:") || (x.lines || []).some(l => l.installment)) || (t.adj && !t.remInst && !POINTS.has(t.kind) && t.date > x.previousDate && t.date <= rec.date)));
         if (old.length) { bulkRemoveTx(old.map(t => t.id)); out.push({op:"txgone", txs:old, label:old.length + " eski düzeltme / taksit tahmini gerçek ekstre satırlarıyla değiştirildi"}); }
         const av = x.availableLimit != null && isFinite(+x.availableLimit) ? +x.availableLimit : null;
         S.accounts = S.accounts.map(y => { if (y.id !== a.id) return y; const q = {...y}; if (av != null) q.bankSync = {date:rec.date, avail:av, src:"ekstre"}; else if (q.bankSync && q.bankSync.date <= rec.date) delete q.bankSync; return q; }); saveAccounts();
@@ -7766,7 +7816,7 @@ async function askCore(text, doc, re) {
     }
   }
   let stx = null;
-  if (doc && doc.pdf && !result) { try { stx = stmtParse(await docText(doc)); } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
+  if (doc && doc.pdf && !result) { try { const dt0 = await docText(doc); stx = stmtParse(dt0); if (!stx) { const k = kesintiOku(dt0); if (k) { result = k; via = "local"; } } } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
   if (doc && !result) { try { const dt = await docText(doc), b = taksitSatir(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = !doc.pdf && (b.actions || []).length ? {...b, reply:b.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
