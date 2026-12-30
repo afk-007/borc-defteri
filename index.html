@@ -6748,6 +6748,8 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
       ["^(\\S+?)(?:in|un|nin|nun) bende " + SAY + "(?: lira)?s[ıi] var$", "borc_al"]];
     for (const [re, pk] of KURAL) { const q = s.match(new RegExp(re)); if (!q) continue; const k = ekKisi(q[1]); if (!k) continue; const v = say(q[2], q[3]); if (!(v > 0)) continue; const ad = k.p ? k.p.name : ekAd(text, q[1]), acc = /\b(nakit|elden|kasadan|kasaya)\b/.test(n) ? kasa : null;
       return R(ad + ": " + money(v) + (pk === "borc_ver" ? " size borçlu diye yazdım." : " borcunuz olarak yazdım."), [{op:"person_tx", personName:ad, pkind:pk, accountId:acc ? acc.id : null, amount:v, date:parseDate(n)}]); } }
+  // satıştan elde para: gelirdir, gider değil
+  if (!soru && kasa && /\b(sattim|sattik|satildi)\b/.test(n) && /\b(nakit|elden|kasaya|kasada|pesin)\b/.test(n) && !/\bsto[kg]|teklif|veresiye/.test(n) && !(S.stok || []).some(p => plainT(p.ad).split(" ").some(w => w.length > 2 && n.includes(w.slice(0, 5)))) && (m = s.match(/(\d[\d.,]*)( bin)?(?: lira\w*| tl)?/))) { const v = say(m[1], m[2]); if (v > 0) { const ad = baslik(text.replace(/\d[\d.,]*\s*(?:bin\s*)?(?:lira\p{L}*|tl)?|(?<!\p{L})(?:nakit|elden|kasaya|peşin|sattım|sattık|satıldı)(?!\p{L})/giu, " ").replace(/\s+/g, " ").trim()) || "Satış"; return R(money(v) + " satış geliri olarak kasaya yazdım: " + ad + ".", [{op:"add", accountId:kasa.id, kind:"gelir", amount:v, date:parseDate(n), installments:1, desc:ad + " satışı", category:"Gelir"}]); } }
   // silme istemediğini söylüyorsa hiçbir şeye dokunulmaz
   if (/\b(sakin )?(silme|silmeyin|silmedim|silmiyorum|silmek istemiyorum|iptal etme|iptal etmedim|iptal etmiyorum)\b(?! unutma)/.test(n) && !/diye|not al|hatirlat/.test(n)) return R("Tamam, hiçbir şeyi silmedim.");
   // "… aldım sonra iptal oldu": yeni kayıt yok, eski kayda da dokunulmaz
@@ -6975,6 +6977,8 @@ function fisOku(metin) {
   if (acc) return {reply:"Fişten yazdım: " + ozet + ", " + kisa(acc) + ". Yanlışsa “geri al” deyin.", actions:[kalem(acc)]};
   return {reply:"Fişi okudum: " + ozet + ". Hangi hesaptan ödediniz?", actions:[], choices:S.accounts.filter(a => a.type !== "kredi").slice(0, 4).map(a => ({label:kisa(a), actions:[kalem(a)], remember:""}))};
 }
+// "saat 14 30 ile 17 45 arası kaç saat": hiçbir şey yazmaz
+function saatArasi(t) { const m = plainBelge(t).match(/(?<!\d)([01]?\d|2[0-3])(?:[.: ]([0-5]\d))?(?:['’]?\p{L}{0,3})? (?:ile|den|dan|ten|tan) (?:saat )?([01]?\d|2[0-3])(?:[.: ]([0-5]\d))?(?:['’]?\p{L}{0,3})? (?:arasi|arasinda|e kadar|a kadar|ye kadar|ya kadar)? ?kac (saat|dakika)/u); if (!m || !/saat|\d[.: ]\d\d/.test(plainBelge(t))) return null; let d = (+m[3] * 60 + +(m[4] || 0)) - (+m[1] * 60 + +(m[2] || 0)); if (d < 0) d += 1440; const a = Math.floor(d / 60), b = d % 60; return {reply:(m[5] === "dakika" ? d + " dakika" : [a ? a + " saat" : "", b ? b + " dakika" : ""].filter(Boolean).join(" ") || "0 dakika") + ".", actions:[]}; }
 function faturaGun(t) { const n = norm(t); let m; if ((m = n.match(/\bayin (\d{1,2})/))) { const T = today(); let d = dateInMonth(T.getFullYear(), T.getMonth(), +m[1]); if (d < T) d = dateInMonth(T.getFullYear(), T.getMonth() + 1, +m[1]); return iso(d); } return trackDateIn(n) || (gunBul(n) || {}).date || ""; }
 function zEk(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n, T = today(), R = (reply, actions, applied) => ({reply, actions, applied:applied ? [].concat(applied) : undefined}); let m; if (!n) return null;
@@ -7549,7 +7553,7 @@ async function askCore(text, doc, re) {
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
     if (!re) { const o = vNum2(sade(text)), d = /\d/.test(o) && (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(norm(o), al)) || a.type === "nakit" && /kasa|nakit/.test(norm(o))) || catFor(" " + norm(o) + " ")) ? duzeltme(o) : o; if (d !== o && d !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, d].filter(Boolean).join(" · "); } text = d; }
     text = text.replace(/(\d{1,2}) (oca|aralı|arali)[ğg]([aıi])(?!\p{L})/giu, (q, g, a, e) => g + (/^o/i.test(a) ? " ocak'" : " aralık'") + e);
-    if (!re) try { bagR = (full.length > 90 || full.includes("\n") ? belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
+    if (!re) try { bagR = (full.length > 90 || full.includes("\n") ? belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
     if (!re && !bagR) try { bagR = zEk(text); } catch (e) { console.warn("günlük söz", e); }
     if (!re) { try { const c = bagR ? null : baglam(text); if (c && c.text && c.text !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, c.text].filter(Boolean).join(" · "); text = c.text; } else if (c && c.r) bagR = c.r; } catch (e) { console.warn("bağlam", e); } const h = bagR && bagR.actions && bagR.actions[0] && accById(bagR.actions[0].toAccountId || bagR.actions[0].accountId) || matchAccount(norm(text)); if (h) { Zc.hesap = h.id; Zc.hesapAt = Date.now(); if (h.type === "kart") { Zc.kart = h.id; Zc.kartAt = Date.now(); } } const kp = plainT(text).split(" ").map(w => w.length > 2 && !matchAccount(w) ? personFind(w) : null).find(Boolean); if (kp) { Zc.kisi = kp.id; Zc.kisiAt = Date.now(); } const fb = (S.bills || []).filter(b => !b.paid && plainT(b.name).split(" ").some(w => w.length > 2 && w !== "faturasi" && plainT(text).split(" ").some(y => y.startsWith(w.slice(0, 6))))); if (fb.length === 1) { Zc.fatura = fb[0].id; Zc.faturaAt = Date.now(); } }
     let z = bagR; if (!z) try { z = await zekaAsync(text); } catch (e) { console.warn("zeka", e); }
@@ -8380,7 +8384,7 @@ function localCorrect(text) {
 function olmamis(q) {
   const son = q.replace(/[.!?,]+/g, " ").replace(/\b(aksam|kasam|kartim|kartlarim|yardim|adim|evladim|dolmus|gumus|yemis|kuruyemis|cerez|dolmusa|altmis|yetmis|hosmus|kamis)\b/g, "x").replace(/ +/g, " ").trim(), oldu = /\b\w+(?:dim|tim|dum|tum|dik|tik|duk|tuk)\b/, inkar = /\b\w{2,}(?:ma|me)(?:dim|dik|di|mistim|misim|yacag\w*|yeceg\w*)\b/;
   const kalan = son.replace(new RegExp(inkar, "g"), " ").replace(/\b\w+(?:acak|ecek)(?:tim|ti|tik)\b|\b\w+(?:say|sey)(?:dim|di|dik)\b|\b\w+(?:iyor|uyor)(?:dum|duk)\b|\b(?:ayirdim|planladim|hesapladim|basvurdum|basvurusu yaptim|basvuru yaptim|begendim|begendik|sandim|unuttum|istedim|dusundum|gordum|gorduk|baktim|baktik|sordum|konustum|konustuk|duydum|ogrendim|vazgectim|kararlastirdim|anlastik|anlastim)\b/g, " "), gercek = oldu.test(kalan) && !/saniyordum|sanmistim|zannediyordum|zannettim|ruyamda/.test(son);
-  if (/(?:dim|tim|dum|tum|di|ti|mis|mus) m[iu]\w*(?: ben)?$/.test(son)) return "soru";
+  if (/(?:dim|tim|dum|tum|di|ti|mis|mus) m[iu](?:y[iu]m|y[iu]z|s[iu]n(?:[iu]z)?|y?d[iu](?:m|n|k)?|ym[iu]s|yd[iu]r)?(?: ben)?$/.test(son)) return "soru";
   if (/ekstre\w*/.test(son) && /(?:gelmis|geldi|cikmis|cikti|kesti|kesmis|kesilmis|kesildi)$/.test(son)) return "ekstre";
   if (/\b(?:bana|benden|bize|bizden|borcunu|borcundan)\b.*\b(?:verdi|aldi|odedi|gonderdi|yolladi|yatirdi|atti)$/.test(son)) return ""; // kişi hareketi
   if (/\b(?:dedi|demis|dediler|demisler|diyor|diyorlar)$/.test(son)) return "kosul";
@@ -8836,7 +8840,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612291329";
+const APP_VER = "202612301504";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
