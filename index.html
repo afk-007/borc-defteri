@@ -2504,7 +2504,8 @@ window.addEventListener("resize", () => deck());
 
 // ---------- Android uygulaması: kilitliyken dinleme yalnız onda çalışır ----------
 const APK_V = 8, APK_URL = "android/VIP-Asistan.apk";
-const apkNeed = () => NAT ? (typeof NAT.version === "function" ? NAT.version() : 0) < APK_V : /Android/i.test(navigator.userAgent) && !window.claude;
+const MAGAZA = !!window.VIP_MAGAZA; // mağaza sürümü: kendini güncellemez, kişiye özel bölümler kapalı başlar
+const apkNeed = () => MAGAZA ? false : NAT ? (typeof NAT.version === "function" ? NAT.version() : 0) < APK_V : /Android/i.test(navigator.userAgent) && !window.claude;
 function apkHTML() {
   const li = NAT ? ["Önce Menü → <b>Veri ve yedek</b>'ten bir yedek alın.", "<b>İndir</b>'e basın, inen dosyayı açıp güncelleyin. Kayıtlarınız yerinde kalır.", "Bu sürümde sayaç ve saatli hatırlatmalar uygulama kapalıyken ve telefon kilitliyken de çalar. Tam dakikasında çalması için telefonun Ayarlar → Uygulamalar → Özel erişim → Alarmlar ve hatırlatıcılar bölümünden izin verin."] : ["Aşağıdan yedek alın. Yeni uygulama bu kayıtları kendiliğinden göremez.", "<b>İndir</b>'e basın, inen <b>VIP-Asistan.apk</b> dosyasını açın.", "Telefon sorarsa Chrome için “Bu kaynaktan izin ver”i açın. “Otomatik Engelleyici” durdurursa Ayarlar → Güvenlik ve gizlilik'ten kapatın, kurulum bitince yeniden açın.", "Yeni uygulamayı açın, şifre belirleyin, Menü → <b>Veri ve yedek</b>'ten yedeği yükleyin.", "Menü → <b>Sesli asistan</b> → <b>Çağrı sözünü duyunca dinlesin</b> → <b>Kaydet</b>. Sorulan izinleri verin.", "Kayıtlar tamsa bundan sonra yalnız yeni uygulamayı kullanın; ikisi birbirini güncellemez."];
   return `<div class="sheet-h"><h2>${NAT ? "Uygulamayı güncelle" : "Kilitliyken dinleyen uygulama"}</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>
@@ -3736,6 +3737,8 @@ document.addEventListener("click", e => {
     case "ls-done": S.lists = S.lists.map(l => ({...l, items:l.items.map(x => x.id === id ? {...x, done:!x.done} : x)})); saveAccounts(); break;
     case "ls-del": { const pv = uiSnap(); S.lists = S.lists.map(l => ({...l, items:l.items.filter(x => x.id !== id)})); saveAccounts(); toast("Silindi", () => undoApplied([{op:"uiset", prev:pv}])); break; }
     case "apk": openSheet({type:"apk"}); break;
+    // mağaza şartı: yapay zekâ yanıtı uygulama içinden bildirilebilmeli; yanıt gizlenir, metni paylaş menüsüne verilir
+    case "yz-bildir": { const m = S.chat[+el.dataset.i]; if (!m) break; const t = "VIP Asistan · uygunsuz yapay zekâ yanıtı bildirimi:\n" + m.text; m.text = "Bu yanıtı bildirdiniz, gizlendi."; m.bildirildi = true; chatSave(); renderChat(); if (navigator.share) navigator.share({text:t}).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast("Bildirim metni panoya kopyalandı"), () => {}); break; }
     case "tema": S.ui = {...uiGet(), tema:id || ""}; saveAccounts(); render(); break;
     case "voice-set": openSheet({type:"voice"}); break;
     case "v-close": vClose(); break;
@@ -4010,11 +4013,11 @@ function renderChat() {
         const a = accById(x.tx.accountId);
         return `<div><span class="pill ${x.op === "delete" ? "bad" : "acc"}">${x.op === "delete" ? "Silindi" : KIND[x.tx.kind]}</span><span>${esc(accName(a))} · <b class="num">${amtLabel(x.tx)}</b>${(+x.tx.installments || 1) > 1 ? " · " + x.tx.installments + " taksit" : ""}${x.tx.desc ? " · " + esc(x.tx.desc) : ""}</span></div>`;
       }).join("")}
-      <div class="btns" style="align-items:center"><span class="via">${m.via === "local" ? "Telefonda işlendi" : m.via === "learned" ? "Öğrendiklerimle (çevrimdışı)" : m.via === "gemini" ? "Gemini ile" : "Claude ile"} · ${m.undone ? "geri alındı" : "kaydedildi"}</span>
+      <div class="btns" style="align-items:center"><span class="via">${m.via === "local" ? "Telefonda işlendi" : m.via === "learned" ? "Öğrendiklerimle (çevrimdışı)" : m.via === "gemini" ? esc(yzAd()) + " ile" : "Claude ile"} · ${m.undone ? "geri alındı" : "kaydedildi"}</span>
       ${m.undone ? "" : `<button class="btn sm ghost" data-act="undo-msg" data-i="${i}" style="flex:0 0 auto;margin-left:auto">Geri al</button>`}</div></div>`;
     }
     const ch = m.choices && m.choices.length && m.picked == null ? `<div class="choices">${m.choices.map((c, k) => `<button class="btn sm ${k ? "" : "pri"}" data-act="choice" data-i="${i}" data-c="${k}">${esc(c.label)}</button>`).join("")}</div>` : "";
-    return `<div class="msg bot ${m.pending ? "pending" : ""}"><span style="white-space:pre-line">${esc(m.text)}</span>${m.mk ? `<div class="btns"><button class="btn sm" data-act="mk-open">Alışveriş sekmesinde aç</button></div>` : ""}${m.range ? `<div class="btns"><button class="btn sm pri" data-act="xlsx" data-a="${esc(m.range[0])}" data-b="${esc(m.range[1])}">Excel indir</button><button class="btn sm ghost" data-act="range-open" data-a="${esc(m.range[0])}" data-b="${esc(m.range[1])}">Gün gün liste</button></div>` : ""}${m.queued ? `<div class="btns"><span class="via">Sırada · internet bekleniyor</span><button class="btn sm ghost" data-act="q-retry" style="flex:0 0 auto;margin-left:auto">Şimdi dene</button></div>` : ""}${ch}${ap}</div>`;
+    return `<div class="msg bot ${m.pending ? "pending" : ""}"><span style="white-space:pre-line">${esc(m.text)}</span>${MAGAZA && m.via === "gemini" && !m.pending && !m.bildirildi ? `<div class="btns"><button class="btn sm ghost" data-act="yz-bildir" data-i="${i}">Yanıtı bildir</button></div>` : ""}${m.mk ? `<div class="btns"><button class="btn sm" data-act="mk-open">Alışveriş sekmesinde aç</button></div>` : ""}${m.range ? `<div class="btns"><button class="btn sm pri" data-act="xlsx" data-a="${esc(m.range[0])}" data-b="${esc(m.range[1])}">Excel indir</button><button class="btn sm ghost" data-act="range-open" data-a="${esc(m.range[0])}" data-b="${esc(m.range[1])}">Gün gün liste</button></div>` : ""}${m.queued ? `<div class="btns"><span class="via">Sırada · internet bekleniyor</span><button class="btn sm ghost" data-act="q-retry" style="flex:0 0 auto;margin-left:auto">Şimdi dene</button></div>` : ""}${ch}${ap}</div>`;
   }).join("");
   box.querySelectorAll("img[data-doc]").forEach(img => docThumb(img.dataset.doc).then(u => { if (u) img.src = u; else img.remove(); }));
   if (S.view === "asistan" && chatEdit < 0) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
@@ -7897,7 +7900,7 @@ const TAKIP_HAZIR = [["Araç muayenesi", "Araç", "y2", 30], ["Trafik sigortası
 const BOLUMLER = [["hareket", "hareket", "Hareketler"], ["gelir", "fatura", "Gelir ve gider"], ["butce", "analiz", "Bütçe ve hedef"], ["isletme", "market", "Ön muhasebe"], ["takip", "takip", "Takip"], ["notlar", "not", "Notlar"], ["alisveris", "alisveris", "Alışveriş"], ["arac", "arac", "Araç"], ["otelciro", "otel", "Otel"]];
 const PROFIL = {kisisel:["Kişisel", ["isletme", "otelciro"]], esnaf:["Esnaf / serbest", ["otelciro"]], aile:["Ev ve aile", ["isletme", "otelciro"]], hepsi:["Hepsi", []]};
 const otelBos = () => !hotelHas() && !(S.hotelPos || []).length && !S.hotel.elecAccount;
-const gizliMi = k => { const u = uiGet(); return u.gizli.includes(k) || k === "otelciro" && otelBos() && !(u.acik || []).includes(k); };
+const gizliMi = k => { const u = uiGet(); return u.gizli.includes(k) || MAGAZA && (k === "otelciro" || k === "isletme") && !(u.acik || []).includes(k) || k === "otelciro" && otelBos() && !(u.acik || []).includes(k); };
 function bolumAc(k, ac) { return uiSet((SUBV[k] || k) + (ac ? " açıldı" : " kapandı"), () => { const u = uiGet(); S.ui = {...u, gizli:ac ? u.gizli.filter(x => x !== k) : [...new Set(u.gizli.concat([k]))], acik:ac ? [...new Set((u.acik || []).concat([k]))] : (u.acik || []).filter(x => x !== k)}; }); }
 function renderModuller() { const el = $("#moduller-body"); if (!el || mdYaz(el)) return; const u = uiGet(), sira = u.sira.length ? BOLUMLER.slice().sort((a, b) => (u.sira.indexOf(a[0]) + 99) % 99 - (u.sira.indexOf(b[0]) + 99) % 99) : BOLUMLER;
   el.innerHTML = mdBlock("Bölümler", "Kullanmadığınızı kapatın", `<p class="note">Kapatılan bölümün kayıtları silinmez, açınca geri gelir.</p><div class="list">${sira.map(([k, , ad]) => `<div class="row"><div class="main"><span class="t">${esc(u.ad[k] || (k === "otelciro" && S.hotel.name) || ad)}</span></div><button class="btn sm ghost" style="flex:0 0 auto" data-md="bl-yuk" data-id="${k}" aria-label="Yukarı al">↑</button><button class="btn sm ${gizliMi(k) ? "ghost" : "pri"}" style="flex:0 0 auto" data-md="bl-ac" data-id="${k}" aria-pressed="${!gizliMi(k)}">${gizliMi(k) ? "Kapalı" : "Açık"}</button></div>`).join("")}</div>`)
@@ -8923,7 +8926,7 @@ async function takeShared() {
   } catch (e) {}
 }
 // ---------- sürüm: açık kalan eski sürümü fark eder, veriye dokunmadan yeniler
-const APP_VER = "202612301635";
+const APP_VER = "202612301710";
 async function newVersion() { try { const t = await (await fetch("sw.js?n=" + Date.now(), {cache:"no-store"})).text(), m = t.match(/sürüm (\d{12})/); return m && /^\d{12}$/.test(APP_VER) && m[1] > APP_VER ? m[1] : ""; } catch (e) { return ""; } }
 async function appUpdate() { // yalnız program dosyaları yenilenir; kayıtlar localStorage / IndexedDB'de kalır
   toast("Güncelleniyor…"); try { await SEC.chain; } catch (e) {}
