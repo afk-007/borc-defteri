@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311737 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311754 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -5262,6 +5262,9 @@ function normAction(raw) {
   const rest = {...x}; for (const k of num) delete rest[k];
   return Object.keys(rest).some(k => k !== "op" && k !== "accountId") ? [rest, rec] : [rec];
 }
+function kalemDuzelt(l) {
+  return !Array.isArray(l) ? [] : l.filter(i => i && String(i.name || "").trim()).slice(0, 100).map(i => { const o = {name:String(i.name).trim().slice(0, 60), amount:Number(i.amount) > 0 ? r2(Number(i.amount)) : null}; const q = Number(i.qty), p = Number(i.price); if (q > 0) o.qty = Math.round(q * 1000) / 1000; if (i.unit) o.unit = String(i.unit).slice(0, 8); if (p > 0) o.price = r2(p); if (o.amount == null && o.price) o.amount = r2(o.price * (o.qty || 1)); return o; });
+}
 function applyActions(actions, opt = {}) {
   const out = [], failed = [];
   for (const raw of Array.isArray(actions) ? actions : []) {
@@ -5723,6 +5726,7 @@ function applyCore(actions) {
       const acc = x.accountId ? accById(String(x.accountId)) : accById(t.accountId);
       if (acc && acc.id !== t.accountId) p.accountId = acc.id;
       if (x.kind || p.accountId) p.kind = KINDS_BY_TYPE[acc.type].includes(String(x.kind || t.kind)) ? String(x.kind || t.kind) : mapKind(String(x.kind || t.kind), acc.type);
+      if (!t.items) { const it = kalemDuzelt(x.items); if (it.length) p.items = it; }
       if (!Object.keys(p).length) continue;
       const old = editTx(t.id, p); out.push({op:"txedit", prev:old, now:{...old, ...p}}); continue;
     }
@@ -6026,7 +6030,7 @@ function applyCore(actions) {
     const t = {id:uid(), accountId:a.id, kind, amount:r2(amount), date, installments:inst, desc:String(x.desc || "").slice(0, 80),
       category:CATS.includes(x.category) ? x.category : "", created:Date.now()};
     const tu = resolveUnit(x, newUnits); if (tu) t.unitId = tu; units();
-    if (Array.isArray(x.items)) { const it = x.items.filter(i => i && String(i.name || "").trim()).slice(0, 100).map(i => { const o = {name:String(i.name).trim().slice(0, 60), amount:Number(i.amount) > 0 ? r2(Number(i.amount)) : null}; const q = Number(i.qty), p = Number(i.price); if (q > 0) o.qty = Math.round(q * 1000) / 1000; if (i.unit) o.unit = String(i.unit).slice(0, 8); if (p > 0) o.price = r2(p); if (o.amount == null && o.price) o.amount = r2(o.price * (o.qty || 1)); return o; }); if (it.length) t.items = it; }
+    { const it = kalemDuzelt(x.items); if (it.length) t.items = it; }
     const pchk = kind === "odeme" && (a.type === "kart" || a.type === "kredi") ? payCheck(a, t.amount, date) : "";
     const before = t.items ? new Map(products().map(p => [p.key, p.buys[0]])) : null;
     if (isFuel(t)) { const w = arWait && Date.now() - arWait.at < 36e5 ? arWait : null, km = Number(x.km) || (w ? w.km : 0), car = x.car || (w && w.car) || activeCar().id;
@@ -7365,6 +7369,59 @@ function fisKartNo(metin) {
   for (const l of String(metin || "").split("\n")) { const n = plainBelge(l); if (!/kart|\*{2,}|x{4}|#{4}/.test(n)) continue; for (const m of n.matchAll(/(?<!\d)(\d{4})(?!\d)/g)) if (S.accounts.some(a => a.type === "kart" && (a.last4 === m[1] || (a.cards || []).includes(m[1])))) return m[1]; }
   return "";
 }
+// fişin ürün satırları: toplam satırına kadar "ad ... fiyat", varsa üstündeki "2 AD X 10,00"
+const KALEM_DISI = /tarih|saat|fis ?no|kasiyer|vergi|\bvkn\b|tckn|mersis|\btel\b|adres|sayin|musteri|kart|onay|sifre|isyeri|is yeri|terminal|satis|banka|tutar|indirim|para ustu|puan|z no/;
+function fisKalemSatirlari(metin) {
+  const out = [];
+  for (const ham of String(metin || "").split("\n").map(x => x.trim()).filter(Boolean)) {
+    const n = plainBelge(ham);
+    if (/\b(toplam|topkdv|ara toplam|genel toplam|odenecek|nakit)\b|^kdv|kredi kart|banka pos|\bslip|\bslib/.test(n)) break;
+    // okuma bozuklukları: "289, 90", "48,b50", adet satırında 2 yerine Z
+    if (!KALEM_DISI.test(n)) out.push(ham.replace(/(\d)\s?[,]\s?[a-z]?(\d\d)(?!\d)/i, "$1,$2").replace(/^[Zz](?=\s*(?:AD|KG|LT|[xX×]))/, "2").replace(/^[lI](?=\s*(?:AD|KG|LT|[xX×]))/, "1"));
+  }
+  return out;
+}
+function fisKalem(metin, toplam) {
+  const items = []; let adet = null;
+  for (const ham of fisKalemSatirlari(metin)) {
+    const q = ham.match(/^(\d{1,3}(?:[.,]\d{1,3})?)\s*(AD(?:ET)?|KG|LT|GR)?\.?\s*[xX×]\s*[*#]?\s*(\d{1,6}[.,]\d{2})\s*(?:TL)?$/i);
+    if (q) { adet = {qty:parseFloat(q[1].replace(",", ".")), unit:/^kg|lt|gr$/i.test(q[2] || "") ? q[2].toLowerCase() : "", price:parseTRNumber(q[3])}; continue; }
+    const m = ham.match(/^(.*\p{L}.*?)\s+(?:%\s?\d{1,2}\s+)?[*x×#+¥]?\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,6}[.,]\d{2})\s*(?:TL|₺)?$/iu);
+    if (!m) continue;
+    const name = m[1].replace(/\s+(?:[%$&§]\S{0,3}|S[\dlI]{1,2}|8(?:1|8|10|20))$/, "").replace(/\s*[%$]\s?\d{1,2}$/, "").replace(/[*#+:.\s-]+$/, "").trim(), amount = parseTRNumber(m[2]);
+    if ((name.match(/\p{L}/gu) || []).length < 2 || !(amount > 0)) continue;
+    items.push({name, amount, ...(adet || {})}); adet = null;
+  }
+  const sum = r2(items.reduce((a, i) => a + i.amount, 0));
+  return {items, sum, tam:items.length > 0 && Math.abs(sum - toplam) < .5};
+}
+// yapay zekâya yalnız ürün satırları gider: başlık, adres, kart ve banka satırları, uzun numaralar çıkarılır
+function fisKalemMetni(metin) {
+  return fisKalemSatirlari(metin).filter(l => /[\dOBSlIZ][.,]\s?[\dOBSlIZ]{2}(?:\s?\S{0,3})?$|\d\s*[xX×]\s*[*#]?\d/.test(l)).map(l => l.replace(/\d[\d *-]{5,}\d/g, " ").trim()).slice(0, 60).join("\n");
+}
+async function fisKalemEkle(r, metin) {
+  const duz = plainBelge(String(metin || "").replace(/\n/g, " "));
+  if (!r || !/\b(toplam|topkdv|fis ?no|z no)\b/.test(duz) || /ekstre|hesap ozeti|fatura no|dekont|son odeme|teblig/.test(duz)) return r;
+  const ekler = [...(r.actions || []), ...(r.choices || []).flatMap(c => c.actions || [])].filter(a => a && a.op === "add");
+  // aynı fiş yeniden gönderildiyse ürünler eski kayda eklenir
+  let eski = null, toplam = ekler.length ? ekler[0].amount : 0;
+  if (!ekler.length && /zaten/.test(r.reply || "")) { eski = S.tx.slice().reverse().find(t => !t.items && duz.includes(money(t.amount).replace(/[^\d.,]/g, ""))); if (eski) toplam = eski.amount; }
+  if (!(toplam > 0)) return r;
+  let k = fisKalem(metin, toplam), yz = false; const soru = fisKalemMetni(metin), sigar = x => x.items.length && x.sum <= toplam * 1.02 + .5;
+  if (!k.tam && soru && gemOn() && navigator.onLine !== false) {
+    try {
+      const j = await Promise.race([gemini({text:"Aşağıda bir market fişinin yalnız ürün satırları var; okuma hataları olabilir. Yalnız JSON ver: {\"kalemler\":[{\"ad\":\"ürün adı\",\"adet\":1,\"tutar\":12.5}]}. tutar satırın toplam fiyatıdır. Okuyamadığın fiyatı uydurma, o satırı atla. Fiş toplamı: " + toplam + "\n\n" + soru, hizli:true}), new Promise((_, red) => setTimeout(() => red(new Error("yavaş")), 9000))]);
+      const items = ((j && j.kalemler) || []).map(i => ({name:String(i && i.ad || "").trim(), amount:r2(Number(i && i.tutar) || 0), ...(Number(i && i.adet) > 1 ? {qty:Number(i.adet)} : {})})).filter(i => i.name && i.amount > 0).slice(0, 60);
+      const g = {items, sum:r2(items.reduce((a, i) => a + i.amount, 0))}; g.tam = items.length > 0 && Math.abs(g.sum - toplam) < .5;
+      if (sigar(g) && (!sigar(k) || Math.abs(g.sum - toplam) < Math.abs(k.sum - toplam))) { k = g; yz = true; }
+    } catch (e) { console.warn("kalem", e); }
+  }
+  if (!sigar(k)) return ekler.length ? {...r, reply:r.reply + " Ürün satırlarını net okuyamadım."} : r;
+  const liste = " Alınanlar (" + k.items.length + "): " + k.items.slice(0, 12).map(i => i.name + " " + money(i.amount)).join(", ") + (k.items.length > 12 ? " …" : "") + "." + (k.tam ? "" : " Bazı satırlar eksik olabilir.") + (yz ? " Ürün satırlarını yapay zekâ okudu; fotoğraf ve kart bilgisi gönderilmedi." : "");
+  if (eski) return {reply:"Bu fiş zaten kayıtlıydı; ürünleri o kayda ekledim." + liste, actions:[{op:"edit_tx", txId:eski.id, items:k.items}]};
+  const ekle = l => (l || []).map(a => a && a.op === "add" ? {...a, items:k.items} : a);
+  return {...r, reply:r.reply + liste, actions:ekle(r.actions), ...(r.choices ? {choices:r.choices.map(c => ({...c, actions:ekle(c.actions)}))} : {})};
+}
 function fisOku(metin) {
   const n = String(metin || "").split("\n").map(x => plainBelge(x)).join("\n"), tek = n.replace(/\n/g, " ");
   if (!/\b(fis no|fis\s*no|z no|kdv|topkdv|nakit|kredi karti|pos|satis)\b/.test(tek) || !/\b(toplam|genel toplam|odenecek)\b/.test(tek) || /fatura no|son odeme|vergi dairesi.*tahakkuk|teblig/.test(tek)) return null;
@@ -7471,6 +7528,10 @@ function kartSoz(text) {
   // aynı işin başka söyleyişleri
   if (/^(uyeliklerim|abonelik listesi|aylik aboneliklerim)$|\bnelere abone(yim|)\b|\bher ay (neye|nelere) (para )?(oduyorum|veriyorum)\b/.test(n)) return {reply:aboneSoz(), actions:[]};
   if (/\b(ay sonunda (ne|kac para) kalacak|bu ay durumum ne|bu ay odenecek ve gelecek)\b/.test(n)) return {reply:aySoz(), actions:[]};
+  // "en son markette ne aldım": fişten kaydedilen ürünler
+  if (/\b(ne|neler) aldi(m|k)\b|\bfis\w* ne(ler)? (var|vardi)\b/.test(n) && !/\b(dun|bugun|hafta\w*|gecen ay|bu ay|ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)\b|\d/.test(n)) {
+    const t = (S.tx || []).filter(x => x.items && x.items.length).sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0)).pop();
+    if (t) return {reply:(t.desc || "Alışveriş") + ", " + fmtDY(parseISO(t.date)) + ", " + money(t.amount) + ":\n" + t.items.map(i => "• " + i.name + (i.qty && i.qty !== 1 ? " · " + qtyTxt(i) : "") + (i.amount != null ? " · " + money(i.amount) : "")).join("\n"), actions:[]}; }
   // ulaşım / yol bütçesi toplam bütçe sanılmaz
   { const q = s.match(/^(yol|ulasim|benzin|yakit|yemek|giyim|saglik|eglence|egitim|ev|fatura) (?:icin )?butce\w* (\d[\d.,]*)( bin)?(?: lira| tl)? (?:olsun|yap|koy)$/); if (q) { const kat = {yol:"Ulaşım", ulasim:"Ulaşım", benzin:"Akaryakıt", yakit:"Akaryakıt", yemek:"Yeme-içme", giyim:"Giyim", saglik:"Sağlık", eglence:"Eğlence", egitim:"Eğitim", ev:"Ev", fatura:"Fatura"}[q[1]], v = parseTRNumber(q[2]) * (q[3] ? 1000 : 1); if (v > 0) return {reply:kat + " için aylık bütçe " + money(v) + ".", actions:[], applied:[butceKoy(kat, v)]}; } }
   // ay ödemeleri, liste karşılaştırma, hatırlatmaları kapatma, konumu silme
@@ -8246,7 +8307,7 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { const dt0 = await docText(doc); stx = stmtParse(dt0); if (!stx) { const k = kesintiOku(dt0); if (k) { result = k; via = "local"; } } } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const dt = await docText(doc), b = fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { result = !doc.pdf && (b.actions || []).length ? {...b, reply:b.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : b; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { const k = await fisKalemEkle(b, dt); result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
