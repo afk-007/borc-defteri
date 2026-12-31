@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311614 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311639 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4733,7 +4733,22 @@ function productBlock(text) {
 const MK = "borc-defteri-market", MK_TTL = 7 * 864e5;
 const MK_API = "https://api.marketfiyati.org.tr/api/v2";
 const mkPlace = () => (S.place || [])[0] || null; // konum telefonda tutulur (yaklaşık 1 km'ye yuvarlanır)
-const mkLoc = () => { const p = mkPlace(); if (!p) throw new Error("Önce Alışveriş sekmesinde “Konumumu kullan”a dokunun."); return {latitude:p.lat, longitude:p.lon, distance:5}; };
+const mkKm = () => { const p = mkPlace(); return p && +p.km || 5; };
+const mkLoc = () => { const p = mkPlace(); if (!p) throw new Error("Önce Alışveriş sekmesinde “Konumumu kullan”a dokunun ya da ilinizi seçin."); return {latitude:p.lat, longitude:p.lon, distance:mkKm()}; };
+// il merkezlerinin yaklaşık konumu: konum izni vermeden bölge seçmek için
+const ILLER = "Adana 37.00 35.32,Adıyaman 37.76 38.28,Afyonkarahisar 38.76 30.54,Ağrı 39.72 43.05,Aksaray 38.37 34.03,Amasya 40.65 35.83,Ankara 39.93 32.86,Antalya 36.89 30.70,Ardahan 41.11 42.70,Artvin 41.18 41.82,Aydın 37.85 27.84,Balıkesir 39.65 27.88,Bartın 41.64 32.34,Batman 37.88 41.13,Bayburt 40.26 40.23,Bilecik 40.14 29.98,Bingöl 38.88 40.50,Bitlis 38.40 42.11,Bolu 40.73 31.61,Burdur 37.72 30.29,Bursa 40.19 29.06,Çanakkale 40.16 26.41,Çankırı 40.60 33.61,Çorum 40.55 34.95,Denizli 37.78 29.09,Diyarbakır 37.91 40.24,Düzce 40.84 31.16,Edirne 41.68 26.56,Elazığ 38.68 39.22,Erzincan 39.75 39.49,Erzurum 39.90 41.27,Eskişehir 39.78 30.52,Gaziantep 37.07 37.38,Giresun 40.91 38.39,Gümüşhane 40.46 39.48,Hakkari 37.57 43.74,Hatay 36.20 36.16,Iğdır 39.92 44.05,Isparta 37.76 30.55,İstanbul 41.01 28.98,İzmir 38.42 27.14,Kahramanmaraş 37.58 36.94,Karabük 41.20 32.62,Karaman 37.18 33.22,Kars 40.60 43.10,Kastamonu 41.38 33.78,Kayseri 38.73 35.48,Kırıkkale 39.85 33.51,Kırklareli 41.74 27.23,Kırşehir 39.15 34.16,Kilis 36.72 37.12,Kocaeli 40.77 29.92,Konya 37.87 32.48,Kütahya 39.42 29.98,Malatya 38.35 38.31,Manisa 38.61 27.43,Mardin 37.31 40.74,Mersin 36.80 34.63,Muğla 37.22 28.36,Muş 38.73 41.49,Nevşehir 38.62 34.71,Niğde 37.97 34.68,Ordu 40.98 37.88,Osmaniye 37.07 36.25,Rize 41.02 40.52,Sakarya 40.78 30.40,Samsun 41.29 36.33,Siirt 37.93 41.94,Sinop 42.03 35.15,Sivas 39.75 37.02,Şanlıurfa 37.16 38.79,Şırnak 37.52 42.46,Tekirdağ 40.98 27.51,Tokat 40.31 36.55,Trabzon 41.00 39.72,Tunceli 39.11 39.55,Uşak 38.68 29.41,Van 38.49 43.38,Yalova 40.66 29.27,Yozgat 39.82 34.81,Zonguldak 41.45 31.79".split(",").map(x => { const [ad, la, lo] = x.split(" "); return {ad, lat:+la, lon:+lo}; });
+// her zincirin size en yakın şubesi (servis uzaklığı metre olarak verir)
+function mkSubeYaz(near) { const g = {}; for (const x of near || []) if (MK_NAMES[x.marketName] && (!g[x.marketName] || x.distance < g[x.marketName].m)) g[x.marketName] = {ad:x.sellerName || "", m:+x.distance || 0}; try { sset("vip-mk-sube", JSON.stringify(g)); } catch (e) {} }
+const mkSube = k => { try { const x = JSON.parse(sget("vip-mk-sube") || "{}")[k]; return x ? x.ad + (x.m ? ", " + (x.m < 1000 ? Math.round(x.m) + " m" : String(Math.round(x.m / 100) / 10).replace(".", ",") + " km") : "") : ""; } catch (e) { return ""; } };
+function mkIl(ad) { const k = ILLER.find(x => plainT(x.ad) === plainT(ad)); if (!k) return null; S.place = [{id:"p1", lat:k.lat, lon:k.lon, il:k.ad, km:mkKm()}]; mkDepots = null; saveAccounts(); return k; }
+// en uygun market: son karşılaştırmadaki liste toplamına göre
+function mkEnUygun() {
+  const m = mkLoad(); if (!m.items.length) return "Önce listeyi karşılaştırın: Alışveriş sekmesinde ürünleri yazıp “Fiyatları karşılaştır” deyin ya da bana “alışveriş listem: süt, yumurta” yazın.";
+  const T = mkTotals(m.items); if (!T.list.length) return "Listedeki ürünler için yakında fiyat bulunamadı.";
+  const tam = Math.max(...T.list.map(x => x.n)), en = T.list.filter(x => x.n === tam).sort((a, b) => a.total - b.total)[0];
+  const sube = mkSube(en.m) || (m.items.flatMap(i => i.rows).find(r => r.m === en.m && r.depot) || {}).depot;
+  return "En uygun yer: " + MK_NAMES[en.m] + (sube ? " (" + sube + ")" : "") + ", listenin " + en.n + "/" + m.items.length + " ürünü " + money(en.total) + ".\n" + T.list.slice(0, 5).map((x, i) => (i + 1) + ". " + MK_NAMES[x.m] + " " + money(x.total) + " (" + x.n + " ürün)" + (mkSube(x.m) ? " · " + mkSube(x.m) : "")).join("\n") + "\nHer ürünü en ucuz olduğu yerden alırsanız " + money(T.split) + ".";
+}
 function mkAskPlace() {
   if (!navigator.geolocation) return toast("Bu tarayıcı konum vermiyor.");
   navigator.geolocation.getCurrentPosition(g => { S.place = [{id:"p1", lat:Math.round(g.coords.latitude * 100) / 100, lon:Math.round(g.coords.longitude * 100) / 100}]; mkDepots = null; saveAccounts(); renderAlisveris(); toast("Konum kaydedildi"); }, () => toast("Konum alınamadı; izin verip yeniden deneyin."), {timeout:15000, maximumAge:6e5});
@@ -4784,8 +4799,11 @@ function mkRows(q, content) {
     if (size && !mkSame(size, sz)) continue;
     const best = {};
     for (const d of p.productDepotInfoList || []) if (MK_NAMES[d.marketAdi] && d.price > 0 && (!best[d.marketAdi] || d.price < best[d.marketAdi].price)) best[d.marketAdi] = d;
-    for (const [mk, d] of Object.entries(best)) rows.push({m:mk, brand:p.brand || "", cat:p.main_category || "", title:p.title, size:p.refinedVolumeOrWeight || "", sz, price:d.price, old:d.discountlessPrice > d.price ? d.discountlessPrice : null, promo:d.promotionText || "", unit:d.unitPrice || "", unitV:d.unitPriceValue || null, depot:d.depotName || "", time:d.indexTime || ""});
+    for (const [mk, d] of Object.entries(best)) rows.push({m:mk, depot:d.depotName || "", brand:p.brand || "", cat:p.main_category || "", title:p.title, size:p.refinedVolumeOrWeight || "", sz, price:d.price, old:d.discountlessPrice > d.price ? d.discountlessPrice : null, promo:d.promotionText || "", unit:d.unitPrice || "", unitV:d.unitPriceValue || null, depot:d.depotName || "", time:d.indexTime || ""});
   }
+  // istenmedikçe özel çeşitler (bıldırcın, organik, laktozsuz…) sıradan ürünün önüne geçmez
+  const OZEL = /bildircin|organik|laktozsuz|glutensiz|diyet|vegan|kokulu|mini\b/, sade = rows.filter(r => !OZEL.test(norm(r.title))), iste = OZEL.test(norm(q));
+  if (!iste) { const var_ = new Set(sade.map(r => r.m)); return rows.filter(r => !OZEL.test(norm(r.title)) || !var_.has(r.m)); }
   return rows;
 }
 // muadil: istenen marka bir markette yoksa o marketin aynı tür ürünü gösterilir
@@ -4831,7 +4849,7 @@ async function mkRun(lines) {
   const prog = t => { mkBusy = t; if (S.view === "alisveris") renderAlisveris(); };
   try {
     prog("Yakındaki marketler bulunuyor…");
-    if (!mkDepots) { const near = await mkPost("/nearest", mkLoc()); mkDepots = (near || []).filter(x => MK_NAMES[x.marketName]).map(x => x.id); if (!mkDepots.length) { mkDepots = null; throw new Error("Yakında market bulunamadı."); } }
+    if (!mkDepots) { const near = await mkPost("/nearest", mkLoc()); mkSubeYaz(near); mkDepots = (near || []).filter(x => MK_NAMES[x.marketName]).map(x => x.id); if (!mkDepots.length) { mkDepots = null; throw new Error("Yakında market bulunamadı."); } }
     const items = []; let done = 0;
     for (let i = 0; i < lines.length; i += 4) {
       prog("Fiyatlar aranıyor… " + done + "/" + lines.length);
@@ -4904,7 +4922,7 @@ function renderAlisveris() {
   const el = $("#alisveris-body"); if (!el) return;
   { const q = $('[data-mdf="alinacak"] input'); if (q && q === document.activeElement && q.value) return; }
   const m = mkLoad(), old = $("#mk-text"), typed = old ? old.value : m.text;
-  let h = '<div class="block"><div class="block-h"><h2>Alışveriş</h2><span>5 km çevreniz</span></div><div class="btns"><button class="btn sm' + (mkPlace() ? ' ghost' : ' pri') + '" data-act="mk-place">' + (mkPlace() ? 'Konumu güncelle' : 'Konumumu kullan') + '</button></div>'
+  let h = '<div class="block"><div class="block-h"><h2>Alışveriş</h2><span>' + esc(mkPlace() ? (mkPlace().il ? mkPlace().il + " merkez, " : "") + mkKm() + " km" : "bölge seçilmedi") + '</span></div><div class="btns" style="flex-wrap:wrap"><select id="mk-il" aria-label="İl seç" style="flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)"><option value="">İl seçin (konum izni gerekmez)</option>' + ILLER.map(x => "<option" + (mkPlace() && mkPlace().il === x.ad ? " selected" : "") + ">" + x.ad + "</option>").join("") + '</select><select id="mk-km" aria-label="Arama mesafesi" style="min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)">' + [1, 2, 5, 10, 20].map(k => "<option value=\"" + k + "\"" + (mkKm() === k ? " selected" : "") + ">" + k + " km</option>").join("") + '</select></div><div class="btns"><button class="btn sm' + (mkPlace() ? ' ghost' : ' pri') + '" data-act="mk-place">' + (mkPlace() ? 'Konumu güncelle' : 'Konumumu kullan') + '</button></div>'
     + '<textarea id="mk-text" rows="4" placeholder="Her satıra bir ürün:&#10;omo deterjan&#10;2 süt 1 lt" style="width:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px;resize:vertical">' + esc(typed) + '</textarea>'
     + '<div class="btns"><button class="btn pri" data-act="mk-run"' + (mkBusy ? " disabled" : "") + '>' + (mkBusy ? esc(mkBusy) : "Fiyatları karşılaştır") + '</button>'
     + (m.items.length ? '<button class="btn sm ghost" data-act="mk-clear" style="flex:0 0 auto">Temizle</button>' : "") + '</div>'
@@ -4914,8 +4932,10 @@ function renderAlisveris() {
     h += '<div class="btns"><button class="btn sm ' + (m.sort === "fiyat" ? "pri" : "") + '" data-act="mk-sort" data-mode="fiyat">Fiyata göre</button><button class="btn sm ' + (m.sort === "birim" ? "pri" : "") + '" data-act="mk-sort" data-mode="birim">Kilo / litre fiyatına göre</button></div>';
     h += mkResultsHTML(m);
   }
-  h += '<p class="note">Fiyatlar marketfiyati.org.tr (TÜBİTAK) kaynağından, konumunuza 5 km içindeki BİM, A101, ŞOK, Migros ve Tarım Kredi Koop şubelerinden alınır' + (m.at ? "; son arama " + esc(new Date(m.at).toLocaleString("tr-TR", {day:"numeric", month:"long", hour:"2-digit", minute:"2-digit"})) : "") + '. Kasadaki fiyat farklı olabilir. İyaş fiyatları yalnız sizin yüklediğiniz görüntülerden ya da elle yazdıklarınızdan gelir (görüntü Gemini ile okunur). Arama sonuçları 1 hafta sonra silinir; aradığınız ürün adları fiyat sitesine gönderilir.</p>';
+  h += '<p class="note">Fiyatlar marketfiyati.org.tr (TÜBİTAK) kaynağından, seçtiğiniz bölgedeki BİM, A101, ŞOK, Migros ve Tarım Kredi Koop şubelerinden alınır. Arama sırasında ürün adı ve yaklaşık konum o siteye gider' + (m.at ? "; son arama " + esc(new Date(m.at).toLocaleString("tr-TR", {day:"numeric", month:"long", hour:"2-digit", minute:"2-digit"})) : "") + '. Kasadaki fiyat farklı olabilir. İyaş fiyatları yalnız sizin yüklediğiniz görüntülerden ya da elle yazdıklarınızdan gelir (görüntü Gemini ile okunur). Arama sonuçları 1 hafta sonra silinir; aradığınız ürün adları fiyat sitesine gönderilir.</p>';
   el.innerHTML = h;
+  const il = $("#mk-il"); if (il) il.onchange = () => { if (mkIl(il.value)) { renderAlisveris(); toast(il.value + " seçildi"); } };
+  const km = $("#mk-km"); if (km) km.onchange = () => { const p = mkPlace(); if (!p) return toast("Önce il seçin ya da konum kullanın."); S.place = [{...p, km:+km.value}]; mkDepots = null; saveAccounts(); renderAlisveris(); };
   const sh = $("#ik-shop"); if (sh) sh.onchange = () => { ikShop = sh.value; };
   const f = $("#ik-file"); if (f) f.onchange = () => { const a = [...f.files].slice(0, 12); f.value = ""; if (a.length) ikFiles(a); };
 }
@@ -7288,6 +7308,10 @@ function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "
   t = t.replace(/^\s*teklif (?:hazırla|hazirla|yaz|ver|çıkar)\s+(\p{L}+?)[’']?(?:ye|ya|e|a)\s+(.+)$/iu, (q, k, kalem) => k + " için teklif hazırla: " + kalem.replace(/ adet /giu, " ").replace(/ lira(?:dan|den)/giu, " lira"));
   // "2 aylık kirayı birden yatırdı 30000": ay sayısı tutar değil
   if (/\d{4,}/u.test(t)) t = t.replace(/(?<![\d.,])\d{1,2} aylık (?=kira)/iu, "");
+  // hatırlatma söyleyişleri: "1 ay önce" güne çevrilir, "haber ver" hatırlatmadır, "3 gün sonra Ali'yi ara" bir iştir
+  t = t.replace(/(?<![\d.,])(\d{1,2}) ay önce(?= (?:haber|hatırlat|hatirlat|uyar))/iu, (q, k) => +k * 30 + " gün önce").replace(/(?<![\d.,])(\d{1,2}) hafta önce(?= (?:haber|hatırlat|hatirlat|uyar))/iu, (q, k) => +k * 7 + " gün önce");
+  if (/(ayın|yarın|bugün|haftaya|ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık|pazartesi|salı|çarşamba|perşembe|cuma|saat|gün önce)/iu.test(t)) t = t.replace(/(?<!\p{L})haber ver(?:ir misin|in)?[.!]?$/iu, "hatırlat");
+  if (/^\s*\d{1,3} (?:gün|hafta|ay) sonra .+ (?:ara|git|öde|gönder|sor|bak|al|teslim et|yenile|kontrol et)[.!]?$/iu.test(t)) t = t.trim().replace(/[.!]$/, "") + " hatırlat";
   // "geçen seneden kalan borç": süre sözü kişi adı sanılmaz
   t = t.replace(/(?<!\p{L})(?:geçen |gecen )?(?:seneden|yıldan|yildan|aydan|haftadan) kalan (?=.*borc|.*borç)/iu, "");
   // "1200 liralık montu 800'e aldım": ödenen ikinci tutardır
@@ -7411,6 +7435,11 @@ function kartSoz(text) {
   // aynı işin başka söyleyişleri
   if (/^(uyeliklerim|abonelik listesi|aylik aboneliklerim)$|\bnelere abone(yim|)\b|\bher ay (neye|nelere) (para )?(oduyorum|veriyorum)\b/.test(n)) return {reply:aboneSoz(), actions:[]};
   if (/\b(ay sonunda (ne|kac para) kalacak|bu ay durumum ne|bu ay odenecek ve gelecek)\b/.test(n)) return {reply:aySoz(), actions:[]};
+  // takip özeti, işi kapatma, alışveriş bölgesi ve en uygun market
+  if (/\b(takiplerim\w*|yaklasan isler\w*|geciken isler\w*|hatirlatmalarim\w*|islerimi listele|tum islerim)\b/.test(n)) return {reply:takipOzeti(/\bgeciken\b/.test(n)), actions:[]};
+  { const q = n.match(/^(.+?) (?:yaptim|tamamladim|hallettim|bitirdim)$/); if (q && !/\d/.test(q[1])) { const w = q[1].split(" ").filter(x => x.length > 2), l = ntOpen().filter(x => { const b = plainT(x.title); return w.filter(k => b.includes(k.slice(0, 4))).length >= Math.min(w.length, 2); }); if (w.length && l.length === 1) return {reply:"“" + l[0].title + "” yapıldı olarak işaretlendi.", actions:[{op:"set_note", noteId:l[0].id, status:"done"}]}; } }
+  { const q = n.replace(/['’]/g, "").match(/^(?:bolgem|konumum|sehrim|market bolgesi) (?:olarak )?([a-z]+)(?: (?:yap|olsun|sec))?$/); if (q) { const k = mkIl(q[1]); return {reply:k ? "Market bölgesi " + k.ad + " merkez olarak seçildi (" + mkKm() + " km). Daha doğrusu için Alışveriş'te “Konumumu kullan” deyin." : "O adla bir il bulamadım.", actions:[]}; } }
+  if (/\b(en uygun|en ucuz) (market|yer|magaza)\w*|\bnereden (alayim|almaliyim)\b|\bhangi market\w* (ucuz|uygun)\w*/.test(n)) return {reply:mkEnUygun(), actions:[]};
   // bankanın ekstre bildirimi yeni bir borç ya da fatura değildir; kart zaten kayıtlarda
   if (text.length < 220 && /\bekstre\w*/.test(n) && /\b(asgari|son odeme)\b/.test(n) && /\d,\d{2}/.test(String(text))) { const no = (n.match(/\b(\d{4}) (?:nolu|ile biten|no'?lu)\b/) || [])[1], a = no ? S.accounts.find(x => x.type === "kart" && (x.last4 === no || (x.cards || []).includes(no))) : matchAccount(s);
     if (a && a.type === "kart") { const c = cardCalc(a, today()); return {reply:"Ekstre bildirimi: " + kisa(a) + ". Yeni bir harcama ya da fatura yazmadım. Kayıtlardaki ekstre " + money(c.stmt) + ", asgari " + money(c.min) + ". Bankadakiyle farklıysa ekstre dosyasını yükleyin.", actions:[]}; } }
@@ -7508,6 +7537,7 @@ function kartSoz(text) {
 }
 // uygulamadaki özellikleri asistan da anlatır: konu + "nasıl / nedir / anlat" sorusu
 const OZELLIK = [
+  [/\b(alisveris|market)\w* (liste|fiyat|karsilastir|bolge|konum)\w*|\ben (uygun|ucuz) market\w*|\bbolge sec\w*/, "Alışveriş: Alışveriş sekmesinde ilinizi seçin ya da “Konumumu kullan” deyin (konum yaklaşık 1 km'ye yuvarlanır), mesafeyi ayarlayın, ürünleri yazıp “Fiyatları karşılaştır” deyin. “En uygun market neresi” diye sorabilirsiniz; “bölgem Ankara” da olur. Arama sırasında ürün adı ve yaklaşık konum marketfiyati.org.tr adresine gider."],
   [/\b(abonelik|uyelik)\w*/, "Abonelikler: Netflix, Spotify, internet gibi ödemeleri harcama ya da sabit gider olarak yazmanız yeter; ben toplarım. “Aboneliklerim neler” deyin; aylık ve yıllık toplamı, zam gelenleri söylerim. Gelir ve gider ekranında da liste var."],
   [/\bay (basi )?ozeti|ay sonu (ne )?kal\w*/, "Ay özeti: “Bu ay özeti” ya da “bu ay ne kalır” deyin. Ödenecekleri (gecikenlerle), gelecek parayı, kasadaki nakdi ve ay sonunda kalacağı söylerim. Gelir ve gider ekranının üstünde de görünür."],
   [/\bdevir\w*|devret\w*|butce\w* (uyari\w*|devr\w*)/, "Bütçe: “Markete aylık 8000 bütçe koy” deyin. Ayın sonunda artan tutar bir sonraki aya eklenir (yalnız bir ay). Bütçenin yüzde 80'i dolunca kaydın altında uyarırım. “Market bütçem ne durumda” diye sorabilirsiniz."],
@@ -7522,16 +7552,31 @@ const OZELLIK = [
   [/\b(destek|hata) raporu\w*/, "Destek raporu: Veri ve yedek ekranında “Rapor hazırla”. İçinde kayıtlarınız, adlar ve tutarlar yoktur; metni görür, isterseniz siz paylaşırsınız."],
   [/\b(yapay zeka|api anahtar\w*|gemini anahtar\w*|chatgpt|claude)\b/, "Yapay zekâ: Veri ve yedek ekranında servisi (Gemini, ChatGPT, Claude ve diğerleri) seçip kendi API anahtarınızı girersiniz. Sohbet üyeliği API anahtarı vermez. Anahtar yoksa hiçbir şey dışarı gitmez."],
   [/\b(vadeli|veresiye) (satis\w*|sat\w*)/, "Vadeli satış: “Ahmet firmasına 12000 lira mal sattım vadeli 30 gün” deyin; alacak olarak yazarım. Ödeyince “Ahmet borcunu ödedi” ya da “12.000'lik borcunun 5.000'ini ödedi” deyin."],
-  [/\b(bolerek|yarisi nakit|paylasim\w*|hesap bol\w*|birden (cok|fazla) kart)\b/, "Bölerek ödeme: “300 nakit 200 garantiden”, “yarısını nakit yarısını kartla 1000”, “garantiden 100 ziraattan 200 harcadım”, “600'ü 3'e böldük benim payım 200” gibi söyleyin."]
+  [/\b(bolerek|yarisi nakit|paylasim\w*|hesap bol\w*|birden (cok|fazla) kart)\b/, "Bölerek ödeme: “300 nakit 200 garantiden”, “yarısını nakit yarısını kartla 1000”, “garantiden 100 ziraattan 200 harcadım”, “600'ü 3'e böldük benim payım 200” gibi söyleyin."],
+  [/\b(takip|hatirlatma|hatirlatici)\w*/, "Takip ve hatırlatma: “yarın saat 9'da ilaç hatırlat”, “her pazartesi 10'da toplantı var”, “3 gün sonra Ali'yi ara”, “kira günü ayın 15'i, 3 gün önce haber ver”. “Takiplerim” ya da “geciken işlerim” deyin; “toplantıyı yarına al”, “ali aramasını yaptım” da olur."]
 ];
-const YENILIK = "Son eklenenler: abonelik listesi, ay özeti, bütçede devir ve yüzde 80 uyarısı, km'ye bağlı bakım hatırlatması, tahsilat mesajı, istediğiniz günden başlayan analiz dönemi, ekstre ve fiş okuma, başlamış taksitler, bölerek ödeme, otomatik gece / gündüz görünümü. Her biri için “… nasıl yapılır” diye sorun.";
+const YENILIK = "Son eklenenler: il seçerek ya da konumla market karşılaştırma ve en uygun market, gruplu takip özeti, abonelik listesi, ay özeti, bütçede devir ve yüzde 80 uyarısı, km'ye bağlı bakım hatırlatması, tahsilat mesajı, istediğiniz günden başlayan analiz dönemi, ekstre ve fiş okuma, başlamış taksitler, bölerek ödeme, otomatik gece / gündüz görünümü. Her biri için “… nasıl yapılır” diye sorun.";
 function ozellikSor(n) {
   const d = n.replace(/['’]/g, "");
   if (/\b(yeni|son) (ozellik\w*|eklenen\w*)\b|\bneler ogrendin\b|\byenilik\w*\b/.test(d) && !/\bekle\b/.test(d)) return YENILIK;
   if (!/\b(nasil|nedir|ne ise yarar|anlat\w*|nereden|kullan(irim|ilir)|yapilir|ogret\w*)\b/.test(d) || /\d{3,}/.test(d.replace(/\b1[05] ?inden 1[05] ?ine\b/, ""))) return "";
   const x = OZELLIK.find(o => o[0].test(d)); return x ? x[1] : "";
 }
+// yaklaşan her şey tek yanıtta: gecikmiş, bugün, yarın, bu hafta, sonrası
+function takipOzeti(yalnizGecikmis) {
+  const T = today(), L = [], ek = (d, ad) => L.push({gun:dayDiff(T, d), d, ad});
+  for (const x of ntOpen()) if (x.date) ek(parseISO(x.date), x.title + (x.time ? " " + x.time : ""));
+  for (const t of S.tracks || []) ek(trackNext(t, T), t.name);
+  for (const u of computeAll().upcoming) if (u.status !== "odendi" && !u.gelir && u.amount >= 1) ek(u.date, upTitle(u) + " " + money0(u.amount));
+  L.sort((a, b) => a.gun - b.gun);
+  const grup = [["Gecikmiş", x => x.gun < 0], ["Bugün", x => x.gun === 0], ["Yarın", x => x.gun === 1], ["Bu hafta", x => x.gun > 1 && x.gun <= 7], ["30 gün içinde", x => x.gun > 7 && x.gun <= 30]].slice(0, yalnizGecikmis ? 1 : 5);
+  const out = grup.map(([ad, f]) => { const l = L.filter(f); return l.length ? ad + ":\n" + l.slice(0, 6).map(x => "• " + fmtD(x.d) + " " + x.ad).join("\n") + (l.length > 6 ? "\n• … " + (l.length - 6) + " kalem daha" : "") : ""; }).filter(Boolean);
+  const uzak = yalnizGecikmis ? [] : (S.tracks || []).map(t => ({d:trackNext(t, T), ad:t.name})).filter(x => dayDiff(T, x.d) > 30).sort((a, b) => a.d - b.d);
+  if (uzak.length) out.push("Daha sonra takipte:\n" + uzak.slice(0, 8).map(x => "• " + fmtDY(x.d) + " " + x.ad).join("\n"));
+  return out.length ? out.join("\n") : yalnizGecikmis ? "Gecikmiş işiniz yok." : "30 gün içinde bekleyen iş görünmüyor.";
+}
 function zEk(text) {
+  if (/^\s*(alışveriş|alisveris|market) list(em|esi)?\s*:/iu.test(text)) return null; // fiyat karşılaştırmasına gider, not listesine değil
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n, T = today(), R = (reply, actions, applied) => ({reply, actions, applied:applied ? [].concat(applied) : undefined}); let m; if (!n) return null;
   const tut = () => { const m = s.match(/(\d[\d.,]*)( bin| milyon)?/); return m ? parseTRNumber(m[1]) * (m[2] === " bin" ? 1000 : m[2] ? 1e6 : 1) : 0; }, soru = Z_SORU.test(text + " " + n), W = n.split(" ");
   if (/\d ?(km|kilometre)?/.test(s) && /\bhizla|\bsaatte\b/.test(n) && /\bkac\b|ne kadar/.test(n) && BY()) { const h = BY().hesap(text); if (h) return R(h.text); }
@@ -8111,7 +8156,8 @@ async function askCore(text, doc, re) {
     if (!re) try { bagR = kartSoz(text) || (full.length > 90 || full.includes("\n") ? taksitSatir(full) || slipOku(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
     if (!re && !bagR) try { bagR = zEk(text); } catch (e) { console.warn("günlük söz", e); }
     if (!re) { try { const c = bagR ? null : baglam(text); if (c && c.text && c.text !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, c.text].filter(Boolean).join(" · "); text = c.text; } else if (c && c.r) bagR = c.r; } catch (e) { console.warn("bağlam", e); } const h = bagR && bagR.actions && bagR.actions[0] && accById(bagR.actions[0].toAccountId || bagR.actions[0].accountId) || matchAccount(norm(text)); if (h) { Zc.hesap = h.id; Zc.hesapAt = Date.now(); if (h.type === "kart") { Zc.kart = h.id; Zc.kartAt = Date.now(); } } const kp = plainT(text).split(" ").map(w => w.length > 2 && !matchAccount(w) ? personFind(w) : null).find(Boolean); if (kp) { Zc.kisi = kp.id; Zc.kisiAt = Date.now(); } const fb = (S.bills || []).filter(b => !b.paid && plainT(b.name).split(" ").some(w => w.length > 2 && w !== "faturasi" && plainT(text).split(" ").some(y => y.startsWith(w.slice(0, 6))))); if (fb.length === 1) { Zc.fatura = fb[0].id; Zc.faturaAt = Date.now(); } }
-    let z = bagR; if (!z) try { z = await zekaAsync(text); } catch (e) { console.warn("zeka", e); }
+    const fiyatListe = /^\s*(alışveriş|alisveris|market) list(em|esi)?\s*:/iu.test(full); // iki nokta üst üsteli liste fiyat aramasıdır
+    let z = fiyatListe ? null : bagR; if (!z && !fiyatListe) try { z = await zekaAsync(text); } catch (e) { console.warn("zeka", e); }
     if (z && z.devam) { text = z.devam; z = null; try { z = await zekaAsync(text); } catch (e) { z = null; } }
     if (z) { bot.pending = false; bot.via = "local"; bot.applied = (z.applied || []).flatMap(x => x.op !== "cmd" ? [x] : x.a.op === "delcat" ? (S.extraCats = (S.extraCats || []).filter(q => norm(q) !== norm(x.a.name)), CATS.splice(0, CATS.length, ...CATS.filter(q => norm(q) !== norm(x.a.name))), saveAccounts(), [{op:"note", label:"Kategori kaldırıldı: " + x.a.name}]) : applyActions([x.a], {byUser:true})).concat(z.actions ? applyActions(z.actions, {byUser:true}) : []); bot.text = z.reply; chatSave(); renderChat(); return; }
   }
