@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612312230 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612312246 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -6067,6 +6067,7 @@ function applyCore(actions) {
     const t = {id:uid(), accountId:a.id, kind, amount:r2(amount), date, installments:inst, desc:String(x.desc || "").slice(0, 80),
       category:CATS.includes(x.category) ? x.category : "", created:Date.now()};
     const tu = resolveUnit(x, newUnits); if (tu) t.unitId = tu; units();
+    fisOgren(x, a);
     { const it = kalemDuzelt(x.items); if (it.length) t.items = it; }
     const pchk = kind === "odeme" && (a.type === "kart" || a.type === "kredi") ? payCheck(a, t.amount, date) : "";
     const before = t.items ? new Map(products().map(p => [p.key, p.buys[0]])) : null;
@@ -7485,6 +7486,39 @@ function fisYildiz(metin, v) {
   const hepsi = (String(metin).match(/(?<![\d.,])\d{1,6}[.,]\d{2}(?![\d.,])/g) || []).map(x => r2(parseTRNumber(x)));
   return hepsi.some(w => w !== v && (w === +k || (w >= 100 && kes(w) === k))) ? +k : 0;
 }
+// toplam kesinleşmediyse yapay zekâya yalnız tutar ve ürün satırlarının yazısı sorulur (fotoğraf, kart ve numara satırları gitmez);
+// cevap ancak telefonun okuduğu rakamlardan biriyse kabul edilir
+async function yzToplam(metin, aday) {
+  if (!gemOn() || navigator.onLine === false || !aday.length) return 0;
+  const satir = String(metin || "").split("\n").filter(l => { const n = plainBelge(l); return /\d\s?[.,]\s?\d{2}/.test(n) && !/kart no|\*{2,}|onay|sifre|isyeri|is yeri|terminal|vkn|tckn|vergi|\btel\b|adres|mersis|sicil|sayin|musteri|pos no|z no|fis no|tarih/.test(n); }).map(l => l.replace(/\d[\d *-]{5,}\d/g, " ").trim()).slice(0, 40).join("\n");
+  if (!satir) return 0;
+  try {
+    const j = await Promise.race([gemini({text:"Bir fişin tutar satırları aşağıda; okuma hataları olabilir (baştaki * işareti rakam sanılmış olabilir). Ödenen genel toplam kaç? Yalnız JSON ver: {\"toplam\":0}. Emin değilsen 0 yaz. Olası değerler: " + aday.join(" / ") + "\n\n" + satir, hizli:true}), new Promise((_, red) => setTimeout(() => red(new Error("yavaş")), 9000))]);
+    const v = r2(Number(j && j.toplam) || 0); return aday.includes(v) ? v : 0;
+  } catch (e) { console.warn("toplam", e); return 0; }
+}
+// fişin yazıldığı hesap ve kart öğrenilir: aynı kart ya da aynı yer bir daha sorulmaz
+const fisYerKey = d => plainT(d || "").replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
+function fisKartSon4(metin) { for (const l of String(metin || "").split("\n")) { const m = l.match(/(?:\*{2,}|[xX]{4})[^\d\n]{0,14}(\d{4})(?!\d)/); if (m) return m[1]; } return ""; }
+function fisHatirla(r, metin) {
+  if (!r || !/\b(toplam|topkdv|fis ?no|z no|pos no|isyeri no)\b/.test(plainBelge(String(metin || "").replace(/\n/g, " ")))) return r;
+  const no = fisKartSon4(metin), isle = l => (l || []).map(a => a && a.op === "add" ? {...a, fis:{k:fisYerKey(a.desc), no}} : a);
+  const secenek = (r.choices || []).map(c => ({...c, actions:isle(c.actions)})), ilk = secenek.length && secenek[0].actions.find(a => a && a.op === "add");
+  const hesapSoruyor = ilk && !(r.actions || []).length && new Set(secenek.map(c => (c.actions.find(a => a && a.op === "add") || {}).accountId)).size > 1 && new Set(secenek.map(c => (c.actions.find(a => a && a.op === "add") || {}).amount)).size === 1;
+  if (hesapSoruyor) {
+    // fişte bilinmeyen bir kart numarası varsa yer hafızası kullanılmaz: o kart bir kez sorulur
+    const a = no ? S.accounts.find(q => q.last4 === no || (q.cards || []).includes(no)) : S.accounts.find(q => ilk.fis.k.length > 3 && (q.fisYer || []).includes(ilk.fis.k));
+    if (a) return {reply:"Fişten yazdım: " + ilk.desc + ", " + money(ilk.amount) + ", " + fmtDY(parseISO(ilk.date)) + ", " + kisa(a) + (no ? "" : " (bu yerde daha önce bununla ödemiştiniz)") + ". Yanlışsa “geri al” deyin.", actions:[{...ilk, accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "kmh" ? "cekim" : "gider"}]};
+  }
+  return {...r, actions:isle(r.actions), ...(r.choices ? {choices:secenek} : {})};
+}
+function fisOgren(x, a) {
+  const f = x.fis; if (!f || !a) return; let degisti = false;
+  if (f.no && a.type === "kart" && a.last4 !== f.no && !(a.cards || []).includes(f.no) && !S.accounts.some(q => q.last4 === f.no || (q.cards || []).includes(f.no))) { a.cards = (a.cards || []).concat(f.no); degisti = true; }
+  if (f.k.length > 3) { for (const q of S.accounts) if (q !== a && (q.fisYer || []).includes(f.k)) { q.fisYer = q.fisYer.filter(k => k !== f.k); degisti = true; }
+    if (!(a.fisYer || []).includes(f.k)) { a.fisYer = (a.fisYer || []).concat(f.k).slice(-60); degisti = true; } }
+  if (degisti) saveAccounts();
+}
 async function fisKalemEkle(r, metin, not, foto) {
   const duz = plainBelge(String(metin || "").replace(/\n/g, " "));
   if (!r || !/\b(toplam|topkdv|fis ?no|z no|pos no|isyeri no)\b/.test(duz) || /ekstre|hesap ozeti|fatura no|dekont|son odeme|teblig/.test(duz)) return r;
@@ -7498,6 +7532,7 @@ async function fisKalemEkle(r, metin, not, foto) {
   const notTutari = /\d(?:,\d{1,2})? ?(?:lira|tl)\b/.test(plainT(not || ""));
   if (ekler.length && !notTutari) {
     const s = fisToplam(metin);
+    if (!s.v && s.aday.length) s.v = await yzToplam(metin, s.aday);
     if (s.v && Math.abs(s.v - toplam) >= .01) {
       const eskiYazi = money(toplam); toplam = s.v; const duzelt = l => (l || []).map(a => a && a.op === "add" ? {...a, amount:s.v} : a);
       r = {...r, reply:String(r.reply || "").split(eskiYazi).join(money(s.v)), actions:duzelt(r.actions), ...(r.choices ? {choices:r.choices.map(c => ({...c, actions:duzelt(c.actions)}))} : {})};
@@ -7521,10 +7556,11 @@ async function fisKalemEkle(r, metin, not, foto) {
       if (sigar(g) && (!sigar(k) || Math.abs(g.sum - toplam) < Math.abs(k.sum - toplam))) { k = g; yz = true; }
     } catch (e) { console.warn("kalem", e); }
   }
-  const sor = x => {
+  const sor = async x => {
     const tek = foto && !notTutari && (x.actions || []).find(a => a && a.op === "add"); if (!tek) return x;
     const s = fisToplam(metin), y = fisYildiz(metin, tek.amount); if (!y && s.v && Math.abs(s.v - tek.amount) < .01) return x;
-    const aday = [...new Set([...(y ? [y] : []), tek.amount, ...s.aday])].slice(0, 3);
+    const aday = [...new Set([...(y ? [y] : []), tek.amount, ...s.aday])].slice(0, 3), g = await yzToplam(metin, aday);
+    if (g) return {...x, reply:x.reply.split(money(tek.amount)).join(money(g)) + " Toplamı yapay zekâ ile doğruladım.", actions:x.actions.map(a => a === tek ? {...a, amount:g} : a)};
     return {reply:"Fişte toplamı " + (aday.length > 1 ? aday.map(money).join(" ya da ") + " okudum" : money(tek.amount) + " okudum ama ikinci bir satırla doğrulayamadım") + ". Fişle aynı olana dokunun; hiçbiri değilse tutarı yazın. Henüz kaydetmedim.", actions:[], choices:aday.map(v => ({label:money(v) + " doğru, kaydet", actions:x.actions.map(a => a === tek ? {...a, amount:v} : a), remember:""}))};
   };
   if (!sigar(k)) return sor(ekler.length ? {...r, reply:r.reply + " Ürün satırlarını net okuyamadım."} : r);
@@ -8473,7 +8509,7 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { const dt0 = await docText(doc); stx = stmtParse(dt0); if (!stx) { const k = kesintiOku(dt0); if (k) { result = k; via = "local"; } } } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const dt = await docText(doc), b = fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { const k = await fisKalemEkle(b, dt, text, !doc.pdf); result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { const k = fisHatirla(await fisKalemEkle(b, dt, text, !doc.pdf), dt); result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
