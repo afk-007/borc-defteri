@@ -2517,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311304 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311335 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -7281,7 +7281,9 @@ function ekSoz(n, R) {
 // "100 liranın 3'te biri": sayı düzelticiye uğramadan yanıtlanır, hiçbir şey yazmaz
 function kesirSor(t) { const m = plainBelge(t).match(/^\s*(\d[\d.]*)(?: (?:lira|tl)\w*)? (\d+) ?['’]?(?:te|ta|de|da) (\d+|biri|ikisi|ucu)(?: ?(?:ne|kac)(?: kadar| eder)?)?\s*\??$/); if (!m || !+m[2]) return null; const v = parseTRNumber(m[1]), pay = {biri:1, ikisi:2, ucu:3}[m[3]] || +m[3]; return {reply:money(r2(v * pay / +m[2])) + ".", actions:[]}; }
 /* Taksit söyleyişleri tek biçime çevrilir: "3 ay taksitle", "taksit sayısı 3", "üçe böldürdüm", "aylık 2000'den 3 taksit", "3 x 2000" */
-function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "altıya":6, "yediye":7, "sekize":8, "dokuza":9, "ona":10, "on ikiye":12}, sayi = x => parseTRNumber(x); // "geçen seneden kalan borç": süre sözü kişi adı sanılmaz
+function taksitSoz(t) { const S1 = {ikiye:2, "üçe":3, "dörde":4, "beşe":5, "altıya":6, "yediye":7, "sekize":8, "dokuza":9, "ona":10, "on ikiye":12}, sayi = x => parseTRNumber(x); // "2 ayrı alışveriş 100 ve 250": baştaki sayı adet, tutar değil
+  t = t.replace(/(?<![\d.,])\d{1,2} (?:ayrı|ayri) (?=(?:alışveriş|alisveris|işlem|islem|harcama))/iu, "");
+  // "geçen seneden kalan borç": süre sözü kişi adı sanılmaz
   t = t.replace(/(?<!\p{L})(?:geçen |gecen )?(?:seneden|yıldan|yildan|aydan|haftadan) kalan (?=.*borc|.*borç)/iu, "");
   // "1200 liralık montu 800'e aldım": ödenen ikinci tutardır
   t = t.replace(/(?<![\d.,])(\d[\d.]*) ?(?:liralık|liralik|tl[’']?lik) ((?:\p{L}+ ){1,4}?)(\d[\d.]*)[’']?(?:ye|ya|e|a) (aldım|aldim|aldık|aldik)(?!\p{L})/iu, (q, a, ne, b, f) => sayi(b) < sayi(a) ? ne + b + " lira " + f : q);
@@ -7340,6 +7342,11 @@ function kartSoz(text) {
       if (havale) { const l = S.tx.filter(t => t.date >= a && t.date <= b && !t.adj && EXP_KINDS.has(t.kind) && otoKat(t) === "Havale / EFT"); return {reply:l.length ? ad + ": " + l.length + " havale / EFT, toplam " + money0(l.reduce((x, t) => x + t.amount, 0)) + ".\n" + l.slice(-8).map(t => "• " + fmtD(parseISO(t.date)) + " " + String(t.desc || "Havale").slice(0, 30) + ": " + money0(t.amount)).join("\n") : ad + " arasında havale / EFT kaydı yok.", actions:[]}; }
       const l = odemeListesi(a, b); return {reply:l.length ? ad + " yapılan ödemeler (harcamaya eklenmez):\n" + l.map(([k, v, c]) => "• " + k + ": " + money0(v) + " (" + c + ")").join("\n") : ad + " arasında ödeme kaydı yok.", actions:[]}; }
     if (ar) { const r = rangeReport("analiz " + gunStr(ar[0]) + " " + gunStr(ar[1])); if (r) return {reply:r, actions:[]}; } }
+  // faiz, vergi payı ve gecikme kesintisi yeni alışveriş ya da avans değildir
+  if (/\b(faiz\w*|bsmv|kkdf|gecikme\w*)\b/.test(n) && /\b(islemis|isledi|kesilmis|kesildi|kesmis|kesti|yazmis|yazdi|yansimis|yansidi)\b/.test(n) && !/\b(ne kadar|kac|mi|mu|olabilir|sanirim|galiba|herhalde|belki|yazmasin|olursa)\b|\?/.test(n)) { const a = matchAccount(s), q = a && s.replace(a.last4 || "-", " ").match(/(\d[\d.,]*)( bin)?/), v = q ? parseTRNumber(q[1]) * (q[2] ? 1000 : 1) : 0;
+    if (a && (a.type === "kart" || a.type === "kmh") && v > 0) return {reply:kisa(a) + ": " + money(v) + " faiz / kesinti yazdım.", actions:[{op:"add", accountId:a.id, kind:"faiz", amount:v, date:parseDate(n), installments:1, desc:/gecikme/.test(n) ? "Gecikme faizi" : /bsmv|kkdf/.test(n) ? "BSMV / KKDF" : "Banka faizi", category:""}]}; }
+  // sigortanın ya da SGK'nın geri ödemesi kişi borcu değildir
+  if (/\b(sigorta\w*|sgk)\b/.test(n) && /\bgeri (odedi|yatirdi|gonderdi)\b/.test(n) && !matchAccount(s) && !/nakit|kasa/.test(n)) return {reply:"Geri ödeme gider değildir; kişi borcu da açmadım. Hangi hesaba yattı? Kart ya da hesap adıyla yeniden söyleyin.", actions:[]};
   // bankanın ekstre bildirimi yeni bir borç ya da fatura değildir; kart zaten kayıtlarda
   if (text.length < 220 && /\bekstre\w*/.test(n) && /\b(asgari|son odeme)\b/.test(n) && /\d,\d{2}/.test(String(text))) { const no = (n.match(/\b(\d{4}) (?:nolu|ile biten|no'?lu)\b/) || [])[1], a = no ? S.accounts.find(x => x.type === "kart" && (x.last4 === no || (x.cards || []).includes(no))) : matchAccount(s);
     if (a && a.type === "kart") { const c = cardCalc(a, today()); return {reply:"Ekstre bildirimi: " + kisa(a) + ". Yeni bir harcama ya da fatura yazmadım. Kayıtlardaki ekstre " + money(c.stmt) + ", asgari " + money(c.min) + ". Bankadakiyle farklıysa ekstre dosyasını yükleyin.", actions:[]}; } }
