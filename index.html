@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311831 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311911 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4286,6 +4286,27 @@ async function ocrHazirla(img) {
     return await new Promise(r => c.toBlob(x => r(x || img), "image/png"));
   } catch (e) { return img; }
 }
+// ışığı bozuk ya da koyu zeminli fotoğraf: açık renkli kağıt kırpılır, her nokta çevresinin ortalamasına göre siyah ya da beyaz yapılır
+async function ocrKagit(img) {
+  try {
+    if (!window.createImageBitmap || !(img instanceof Blob)) return null;
+    const b = await createImageBitmap(img), sw = 300, sh = Math.max(1, Math.round(b.height * sw / b.width)); if (sh > 3000) return null;
+    const kc = document.createElement("canvas"); kc.width = sw; kc.height = sh; const kg = kc.getContext("2d", {willReadFrequently:true}); if (!kg) return null; kg.drawImage(b, 0, 0, sw, sh);
+    const d = kg.getImageData(0, 0, sw, sh).data, sut = new Array(sw).fill(0), sat = new Array(sh).fill(0);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) { const i = (y * sw + x) * 4, az = Math.min(d[i], d[i + 1], d[i + 2]); if (az > 135 && Math.max(d[i], d[i + 1], d[i + 2]) - az < 35) { sut[x]++; sat[y]++; } }
+    const sinir = (a, e) => { let lo = 0, hi = a.length - 1; while (lo < hi && a[lo] < e) lo++; while (hi > lo && a[hi] < e) hi--; return hi - lo > a.length * .2 ? [lo, hi] : [0, a.length - 1]; };
+    const [x0, x1] = sinir(sut, sh * .2), [y0, y1] = sinir(sat, sw * .15), k = b.width / sw, kx = x0 * k, ky = y0 * k, kw = (x1 - x0 + 1) * k, kh = (y1 - y0 + 1) * k;
+    let W = 1800, H = Math.round(kh * W / kw); if (H > 4600) { W = Math.round(W * 4600 / H); H = 4600; }
+    const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d", {willReadFrequently:true}); g.imageSmoothingQuality = "high"; g.drawImage(b, kx, ky, kw, kh, 0, 0, W, H); if (b.close) b.close();
+    const im = g.getImageData(0, 0, W, H), p = im.data, gr = new Float32Array(W * H), I = new Float64Array((W + 1) * (H + 1));
+    for (let i = 0; i < W * H; i++) gr[i] = .3 * p[i * 4] + .6 * p[i * 4 + 1] + .1 * p[i * 4 + 2];
+    for (let y = 0; y < H; y++) { let t = 0; for (let x = 0; x < W; x++) { t += gr[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + t; } }
+    const R = Math.round(W / 40);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = Math.max(0, x - R), z = Math.min(W, x + R), u = Math.max(0, y - R), v = Math.min(H, y + R), ort = (I[v * (W + 1) + z] - I[u * (W + 1) + z] - I[v * (W + 1) + a] + I[u * (W + 1) + a]) / ((z - a) * (v - u)), i = (y * W + x) * 4; p[i] = p[i + 1] = p[i + 2] = gr[y * W + x] < ort * .8 ? 0 : 255; }
+    g.putImageData(im, 0, 0);
+    return await new Promise(r => c.toBlob(x => r(x), "image/png"));
+  } catch (e) { return null; }
+}
 // okuyucunun yüklenmesi birkaç saniye sürer: belge seçilirken başlatılır, 90 sn kullanılmazsa kapatılır
 function ocrKur() {
   if (!ocrW) ocrW = import(ocrURL("tesseract.js")).then(m => (m.default || m).createWorker("tur", 1, {workerPath:ocrURL("tesseract-worker.js"), corePath:ocrURL("tesseract-core.js"), langPath:ocrURL("").replace(/\/$/, ""), workerBlobURL:false, gzip:true, errorHandler:() => {}}));
@@ -4296,7 +4317,13 @@ async function ocrImage(img) {
   ocrKur();
   try {
     const w = await ocrW; await w.setParameters({tessedit_pageseg_mode:"4", preserve_interword_spaces:"0"});
-    const {data} = await w.recognize(await ocrHazirla(img)); return {text:data.text || "", conf:+data.confidence || 0};
+    const {data} = await w.recognize(await ocrHazirla(img)); let son = {text:data.text || "", conf:+data.confidence || 0};
+    // güven düşükse ya da fişin toplamı doğrulanamıyorsa kırpılmış görselle bir kez daha okunur
+    const puan = o => (fisToplam(o.text).v ? 100 : 0) + o.conf, fisMi = o => /\b(toplam|topkdv|fis ?no|z no|pos no|isyeri no|onay kodu)\b/.test(plainBelge(o.text.replace(/\n/g, " ")));
+    if (son.conf < 65 || (fisMi(son) && !fisToplam(son.text).v)) { const k = await ocrKagit(img); if (k) { const {data:d2} = await w.recognize(k), iki = {text:d2.text || "", conf:+d2.confidence || 0}; if (puan(iki) > puan(son)) son = iki; } }
+    // iki ayrı satır aynı toplamı veriyorsa okuma güvenilirdir
+    if (fisToplam(son.text).v) son.conf = Math.max(son.conf, 60);
+    return son;
   } catch (e) { ocrStop(); throw e; }
   finally { clearTimeout(ocrIdle); ocrIdle = setTimeout(ocrStop, 90000); }
 }
@@ -7377,9 +7404,9 @@ function fisKalemSatirlari(metin) {
   const out = [];
   for (const ham of String(metin || "").split("\n").map(x => x.trim()).filter(Boolean)) {
     const n = plainBelge(ham);
-    if (/\b(toplam|topkdv|ara toplam|genel toplam|odenecek|nakit)\b|^kdv|kredi kart|banka pos|\bslip|\bslib/.test(n)) break;
+    if (/\b(toplam|topkdv|ara toplam|genel toplam|odenecek|nakit)\b|^kdv|^\W*to[a-z]{0,3}[vy]\b|kredi kart|banka pos|\bslip|\bslib/.test(n)) break;
     // okuma bozuklukları: "289, 90", "48,b50", adet satırında 2 yerine Z
-    if (!KALEM_DISI.test(n)) out.push(ham.replace(/(\d)\s?[,]\s?[a-z]?(\d\d)(?!\d)/i, "$1,$2").replace(/^[Zz](?=\s*(?:AD|KG|LT|[xX×]))/, "2").replace(/^[lI](?=\s*(?:AD|KG|LT|[xX×]))/, "1"));
+    if (!KALEM_DISI.test(n)) out.push(ham.replace(/(\d)\s?[,]\s?[a-z]?(\d\d)(?!\d)/i, "$1,$2").replace(/[“”"'‘’«»](?=\s?\d)/g, "*").replace(/^[Zz](?=\s*(?:AD|KG|LT|[xX×]))/, "2").replace(/^[lI](?=\s*(?:AD|KG|LT|[xX×]))/, "1"));
   }
   return out;
 }
@@ -7391,9 +7418,11 @@ function fisKalem(metin, toplam) {
     const m = ham.match(/^(.*\p{L}.*?)\s+(?:%\s?\d{1,2}\s+)?[*x×#+¥]?\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,6}[.,]\d{2})\s*(?:TL|₺)?$/iu);
     if (!m) continue;
     const name = m[1].replace(/\s+(?:[%$&§]\S{0,3}|S[\dlI]{1,2}|8(?:1|8|10|20))$/, "").replace(/\s*[%$]\s?\d{1,2}$/, "").replace(/[*#+:.\s-]+$/, "").trim(), amount = parseTRNumber(m[2]);
-    if ((name.match(/\p{L}/gu) || []).length < 2 || !(amount > 0)) continue;
-    items.push({name, amount, ...(adet || {})}); adet = null;
+    const ad = /[*]/.test(ham) ? name.replace(/\s+[%4]?(?:1|8|10|18|20)$/, "") : name;
+    if ((ad.match(/\p{L}/gu) || []).length < 2 || !(amount > 0)) continue;
+    items.push({name:ad, amount, ...(adet || {})}); adet = null;
   }
+  let top = 0; for (let j = 0; toplam > 0 && j < items.length - 1; j++) { top = r2(top + items[j].amount); if (Math.abs(top - toplam) < .5) { items.length = j + 1; break; } }
   const sum = r2(items.reduce((a, i) => a + i.amount, 0));
   return {items, sum, tam:items.length > 0 && Math.abs(sum - toplam) < .5};
 }
@@ -7401,14 +7430,52 @@ function fisKalem(metin, toplam) {
 function fisKalemMetni(metin) {
   return fisKalemSatirlari(metin).filter(l => /[\dOBSlIZ][.,]\s?[\dOBSlIZ]{2}(?:\s?\S{0,3})?$|\d\s*[xX×]\s*[*#]?\d/.test(l)).map(l => l.replace(/\d[\d *-]{5,}\d/g, " ").trim()).slice(0, 60).join("\n");
 }
-async function fisKalemEkle(r, metin) {
+// toplam tek satıra bakılarak alınmaz: toplam satırı, ödeme satırı, slip tutarı ve ürünlerin toplamı karşılaştırılır
+function fisToplam(metin) {
+  const kaynak = {toplam:[], odeme:[], tutar:[], kalem:[]}; let ustu = 0;
+  for (const ham of String(metin || "").split("\n")) {
+    const n = plainBelge(ham).replace(/(\d)\s?,\s?[a-z]?(\d\d)(?!\d)/g, "$1,$2");
+    const m = [...n.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,6}[.,]\d{2})(?![\d.,])/g)].pop(); if (!m) continue;
+    const v = r2(parseTRNumber(m[1])); if (!(v > 0)) continue;
+    if (/para ustu/.test(n)) { ustu = v; continue; }
+    if (/kdv|ara ?toplam|indirim|puan|limit|bakiye/.test(n)) continue;
+    if (/\b(genel toplam|toplam|odenecek)\b/.test(n)) kaynak.toplam.push(v);
+    else if (/kredi kart|banka kart|\bnakit\b/.test(n)) kaynak.odeme.push(v);
+    else if (/\b(tutar|satis tutari)\b|^\W*[\d.]+,\d\d ?tl\W*$/.test(n)) kaynak.tutar.push(v);
+  }
+  if (ustu) kaynak.odeme = kaynak.odeme.map(v => r2(v - ustu));
+  const k = fisKalem(metin, 0); if (k.items.length > 1) kaynak.kalem.push(k.sum);
+  const oy = new Map(); for (const l of Object.values(kaynak)) for (const v of new Set(l)) oy.set(v, (oy.get(v) || 0) + 1);
+  const sira = [...oy].sort((a, b) => b[1] - a[1]);
+  if (!sira.length) return {v:0, aday:[]};
+  if (sira[0][1] > 1 && !(sira[1] && sira[1][1] === sira[0][1])) return {v:sira[0][0], aday:[]};
+  // uyuşan iki kaynak yok: ürün toplamı tek başına eksik olabilir, ötekiler çelişiyorsa sorulur
+  const aday = [...new Set([...kaynak.toplam.slice(-1), ...kaynak.odeme.slice(-1), ...kaynak.tutar.slice(-1)])];
+  return aday.length > 1 ? {v:0, aday} : {v:0, aday:[]};
+}
+async function fisKalemEkle(r, metin, not) {
   const duz = plainBelge(String(metin || "").replace(/\n/g, " "));
-  if (!r || !/\b(toplam|topkdv|fis ?no|z no)\b/.test(duz) || /ekstre|hesap ozeti|fatura no|dekont|son odeme|teblig/.test(duz)) return r;
+  if (!r || !/\b(toplam|topkdv|fis ?no|z no|pos no|isyeri no)\b/.test(duz) || /ekstre|hesap ozeti|fatura no|dekont|son odeme|teblig/.test(duz)) return r;
   const ekler = [...(r.actions || []), ...(r.choices || []).flatMap(c => c.actions || [])].filter(a => a && a.op === "add");
   // aynı fiş yeniden gönderildiyse ürünler eski kayda eklenir
   let eski = null, toplam = ekler.length ? ekler[0].amount : 0;
   if (!ekler.length && /zaten/.test(r.reply || "")) { eski = S.tx.slice().reverse().find(t => !t.items && duz.includes(money(t.amount).replace(/[^\d.,]/g, ""))); if (eski) toplam = eski.amount; }
   if (!(toplam > 0)) return r;
+  const notTutari = /\d(?:,\d{1,2})? ?(?:lira|tl)\b/.test(plainT(not || ""));
+  if (ekler.length && !notTutari) {
+    const s = fisToplam(metin);
+    if (s.v && Math.abs(s.v - toplam) >= .01) {
+      const eskiYazi = money(toplam); toplam = s.v; const duzelt = l => (l || []).map(a => a && a.op === "add" ? {...a, amount:s.v} : a);
+      r = {...r, reply:String(r.reply || "").split(eskiYazi).join(money(s.v)), actions:duzelt(r.actions), ...(r.choices ? {choices:r.choices.map(c => ({...c, actions:duzelt(c.actions)}))} : {})};
+    } else if (!s.v && s.aday.length) {
+      const yazi = s.aday.map(money).join(" ya da "), tek = (r.actions || []).find(a => a && a.op === "add");
+      return {reply:"Fişteki toplamı net okuyamadım: " + yazi + ". " + (tek ? "Hangisi doğru? Seçmeden kaydetmiyorum." : "Kaydetmedim; doğru tutarı ve hesabı yazın."), actions:[], ...(tek ? {choices:s.aday.slice(0, 4).map(v => ({label:money(v), actions:[{...tek, amount:v}], remember:""}))} : {})};
+    }
+  }
+  if (ekler.length && !notTutari) {
+    const kurus = new Set((duz.replace(/(\d)\s?,\s?[a-z]?(\d\d)(?!\d)/g, "$1,$2").match(/(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d{1,6})[.,]\d{2}(?![\d.,])/g) || []).map(x => r2(parseTRNumber(x))));
+    if (!kurus.has(r2(toplam))) return {reply:"Fişteki toplamı okuyamadım, kaydetmedim. Fişi düz bir yere koyup yeniden çekin ya da tutarı ve kartı yazın.", actions:[]};
+  }
   let k = fisKalem(metin, toplam), yz = false; const soru = fisKalemMetni(metin), sigar = x => x.items.length && x.sum <= toplam * 1.02 + .5;
   if (!k.tam && soru && gemOn() && navigator.onLine !== false) {
     try {
@@ -8328,7 +8395,7 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { const dt0 = await docText(doc); stx = stmtParse(dt0); if (!stx) { const k = kesintiOku(dt0); if (k) { result = k; via = "local"; } } } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const dt = await docText(doc), b = fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { const k = await fisKalemEkle(b, dt); result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { const k = await fisKalemEkle(b, dt, text); result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
