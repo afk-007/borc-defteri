@@ -2517,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612302329 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612310029 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -7242,6 +7242,15 @@ function kartSoz(text) {
     if (l.length) return {reply:"Kart borçlarınızın toplamı " + money0(l.reduce((q, x) => q + Math.max(0, C.by[x.id].debt), 0)) + ". " + l.slice(0, 6).map(x => kisa(x) + " " + money0(C.by[x.id].debt)).join(", ") + ".", actions:[]}; }
   if (/\?|\b(ne kadar|kac)\b/.test(n)) return null;
   const R = (reply, actions) => ({reply, actions}), say = (a, b) => parseTRNumber(a) * (b ? 1000 : 1);
+  // hesap bölüşüldüyse yalnız kendi payı, arkadaş bir kısmını verdiyse ödenen tamamı yazılır; tahsil edilen çek "çekim" değildir
+  { const a = matchAccount(s), kasa = S.accounts.find(x => x.type === "nakit"), hsp = a && a.type !== "kredi" ? a : /\bnakit\b|\bkasadan\b/.test(n) ? kasa : null;
+    const yaz = (h, v, ds) => ({op:"add", accountId:h.id, kind:h.type === "nakit" ? "gider" : h.type === "kmh" ? "cekim" : "harcama", amount:v, date:parseDate(n), installments:1, desc:ds, category:catFor(" " + n + " ") || ""});
+    let q = s.match(/\bbenim (?:payim\w*|hisseme dusen|hissem\w*|payima dusen) (\d[\d.,]*)( bin)?/) || s.match(/\bpayima (\d[\d.,]*)( bin)? (?:lira )?dustu/);
+    if (q) { const v = say(q[1], q[2]); if (v > 0) return hsp ? R("Yalnız payınızı yazdım: " + money(v) + ", " + kisa(hsp) + ".", [yaz(hsp, v, "Paylaşılan hesap")]) : R("Payınız " + money(v) + ". Hangi hesaptan ödediniz? Kart adı ya da “nakit” ekleyin.", []); }
+    q = hsp && s.match(/(\d[\d.,]*)( bin)? (?:lira\w* |tl )?(?:ama|fakat) (\d[\d.,]*)( bin)? ?(?:lira\w*|tl)?['’]?\w{0,3} \w+(?: \w+)? (?:verdi|odedi|karsiladi)\b/);
+    if (q) { const v = say(q[1], q[2]), x = say(q[3], q[4]); if (v > x && x > 0) return R(money(v) + " ödemenin tamamını " + kisa(hsp) + " hesabına yazdım. Size verilen " + money(x) + " nakitse “kasaya " + x + " lira girdi” deyin.", [yaz(hsp, v, "Ortak ödeme")]); }
+    if (/\bcek\w{0,3}\b.*\b(tahsil\w*|bozdurdum)\b|\btahsil\w*.*\bcek\w{0,3}\b/.test(n) && !/\b(nakit avans|cektim|cekim)\b/.test(n)) { q = s.match(/(\d[\d.,]*)( bin)?/); const v = q ? say(q[1], q[2]) : 0, h = a && a.type === "kmh" ? a : /\bkasa\w*|nakit/.test(n) ? kasa : null;
+      if (v > 0) return h ? R("Çek tahsilatı: " + kisa(h) + " hesabına " + money(v) + " giriş yazdım.", [{op:"add", accountId:h.id, kind:h.type === "nakit" ? "gelir" : "yatirma", amount:v, date:parseDate(n), installments:1, desc:"Çek tahsilatı", category:""}]) : R("Çek tahsilatı gider değildir; hiçbir şey kaydetmedim. Para nereye girdi? Ek hesabın adını ya da “kasaya” yazın.", []); } }
   // eksik yatırılan kira tam ödenmiş sayılmaz
   if (/\bkira\w*/.test(n) && /\b(eksik|kismi|kismen|bir kismi\w*|yarim|yarisini)\b/.test(n) && /(yatir|ode|gel|gonder|verdi)\w*/.test(n)) {
     const r = (S.recurring || []).find(x => /kira/.test(norm(x.name))), q = s.match(/(\d[\d.,]*)( bin)?/), v = q ? say(q[1], q[2]) : 0;
