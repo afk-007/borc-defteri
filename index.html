@@ -493,7 +493,7 @@ body{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));overflow-x:hid
 <div id="sheet-root"></div>
 <div id="toast-root"></div>
 
-<script>try{const t=localStorage.getItem("vip-tema");if(t!=="")document.documentElement.dataset.theme=t||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script><script src="beyin/beyin.js"></script>
+<script>try{const t=localStorage.getItem("vip-tema");const h=new Date().getHours();document.documentElement.dataset.theme=t===""?(h>=7&&h<19?"light":"dark"):t||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script><script src="beyin/beyin.js"></script>
 <script>
 (() => {
 "use strict";
@@ -2517,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311229 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311259 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -2542,7 +2542,7 @@ function renderMenu(C) {
 
 // ---------- birikimli harcama eğrisi: bu ay ile geçen ay ----------
 function trendHTML(A, P, C, mini) {
-  const cur = ym(C.T), n = Math.max(A.days, P.days), upTo = A.per === cur ? C.T.getDate() : A.days, W = 320, H = mini ? 84 : 150, cum = a => { let s = 0; return a.map(v => s += v); };
+  const n = Math.max(A.days, P.days), gecen = dayDiff(parseISO(A.bas), C.T) + 1, upTo = gecen > 0 && gecen < A.days ? gecen : A.days, W = 320, H = mini ? 84 : 150, cum = a => { let s = 0; return a.map(v => s += v); };
   const a = cum(A.byDay).slice(0, upTo), p = cum(P.byDay), top = Math.max(a[a.length - 1] || 0, p[p.length - 1] || 0, 1) * 1.08;
   const X = i => 4 + i / (n - 1) * (W - 8), Y = v => H - 6 - v / top * (H - 14), path = l => l.map((v, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("");
   const last = a.length - 1, pv = p[Math.min(last, p.length - 1)] || 0, d = (a[last] || 0) - pv;
@@ -2589,17 +2589,31 @@ function debtTab(C) {
 // gelir: gelir + yatırma; gider: harcama, nakit avans, gider, KMH çekimi, faiz. Aktarımlar, kart borcu ödemeleri, puanlar ve kişilerle borç hareketleri sayılmaz.
 const EXP_KINDS = new Set(["harcama", "nakit", "gider", "cekim", "faiz"]), INC_KINDS = new Set(["gelir", "yatirma"]), LOAN_PK = new Set(["borc_ver", "tahsil", "borc_al", "ode"]);
 const CAT_COLORS = ["#0E8A71", "#6457D1", "#D9822B", "#2E86C1", "#C0476B", "#8A9A2B", "#16A085", "#7F8C8D"];
-const catOf = t => t.category || (t.kind === "faiz" ? "Faiz / ücret" : "Kategorisiz");
-function analyze(per) {
-  const p = ymParse(per), days = new Date(p.y, p.m + 1, 0).getDate();
-  const tx = S.tx.filter(t => t.date.slice(0, 7) === per && !t.transferId && !t.adj && !POINTS.has(t.kind) && !(t.pkind && LOAN_PK.has(t.pkind)));
+// kategorisi boş ya da "Diğer" kalan kayıt, açıklamasına ve türüne bakılarak adlandırılır; kayıt değiştirilmez
+const OTO_KAT = [[/\b(netflix|spotify|youtube|abonelik|icloud|disney|exxen|blutv|gain)/, "Abonelik"], [/\b(vergi|mtv|harc|stopaj|bagkur|sgk)/, "Vergi ve prim"], [/\b(sigorta|kasko|dask|police)/, "Sigorta"], [/\b(kira|aidat|depozito)/, "Ev"], [/\b(kuafor|berber|guzellik|bakim salonu)/, "Kişisel bakım"], [/\b(hediye|bagis|sadaka|zekat)/, "Hediye ve bağış"], [/\b(altin|doviz|dolar|euro|yatirim|borsa|fon)\b/, "Yatırım"], [/\b(atm|para cekme|nakit cekim)/, "Nakit çekim"]];
+function otoKat(t) {
+  const n = norm(String(t.desc || ""));
+  if (t.kind === "faiz") return "Faiz / ücret";
+  if (t.pkind === "gonder" || /\b(havale|eft|fast|para gonder\w*|gonderdim)\b/.test(n)) return "Havale / EFT";
+  const c = catFor(" " + n + " "); if (c && c !== "Diğer") return c;
+  const o = OTO_KAT.find(x => x[0].test(n)); if (o) return o[1];
+  return t.kind === "nakit" ? "Nakit avans" : "";
+}
+const catOf = t => t.category && t.category !== "Diğer" ? t.category : otoKat(t) || t.category || "Kategorisiz";
+// analiz dönemi: kullanıcı gün seçtiyse (ör. 15) dönem o günden sonraki ayın bir önceki gününe kadardır
+const donemGun = () => Math.min(28, Math.max(1, Math.round(+uiGet().donemGun) || 1));
+const donemSinir = (per, gun) => { const p = ymParse(per); return [iso(new Date(p.y, p.m, gun)), iso(new Date(p.y, p.m + 1, gun - 1))]; };
+const simdikiDonem = gun => today().getDate() >= gun ? ym(today()) : prevYm(ym(today()));
+function analyze(per, gun = 1) {
+  const [bas, son] = donemSinir(per, gun), icinde = d => d >= bas && d <= son, days = dayDiff(parseISO(bas), parseISO(son)) + 1;
+  const tx = S.tx.filter(t => icinde(t.date) && !t.transferId && !t.adj && !POINTS.has(t.kind) && !(t.pkind && LOAN_PK.has(t.pkind)));
   const exp = tx.filter(t => EXP_KINDS.has(t.kind)), inc = tx.filter(t => INC_KINDS.has(t.kind));
   const sum = l => l.reduce((s, t) => s + t.amount, 0);
-  const hotelIn = (S.hotel.payments || []).filter(x => x.date.slice(0, 7) === per && !x.txId).reduce((s, x) => s + (x.type === "refund" ? -x.amount : x.amount), 0);
-  const recIn = (S.recurring || []).reduce((s, r) => s + (r.incomes || []).filter(i => i.date.slice(0, 7) === per).reduce((q, i) => q + i.amount, 0), 0);
+  const hotelIn = (S.hotel.payments || []).filter(x => icinde(x.date) && !x.txId).reduce((s, x) => s + (x.type === "refund" ? -x.amount : x.amount), 0);
+  const recIn = (S.recurring || []).reduce((s, r) => s + (r.incomes || []).filter(i => icinde(i.date)).reduce((q, i) => q + i.amount, 0), 0);
   const cats = {}, byAcc = {}, byDay = Array.from({length:days}, () => 0);
-  for (const t of exp) { const c = catOf(t); cats[c] = (cats[c] || 0) + t.amount; byAcc[t.accountId] = (byAcc[t.accountId] || 0) + t.amount; byDay[+t.date.slice(8, 10) - 1] += t.amount; }
-  return {per, days, inc:sum(inc) + hotelIn + recIn, exp:sum(exp), cats:Object.entries(cats).sort((a, b) => b[1] - a[1]), byAcc:Object.entries(byAcc).sort((a, b) => b[1] - a[1]), byDay,
+  for (const t of exp) { const c = catOf(t); cats[c] = (cats[c] || 0) + t.amount; byAcc[t.accountId] = (byAcc[t.accountId] || 0) + t.amount; byDay[dayDiff(parseISO(bas), parseISO(t.date))] += t.amount; }
+  return {per, gun, bas, son, days, inc:sum(inc) + hotelIn + recIn, exp:sum(exp), cats:Object.entries(cats).sort((a, b) => b[1] - a[1]), byAcc:Object.entries(byAcc).sort((a, b) => b[1] - a[1]), byDay,
     top:exp.slice().sort((a, b) => b.amount - a.amount).slice(0, 5), expTx:exp, n:exp.length};
 }
 const pctTxt = (v, base) => base > 0 ? (v >= 0 ? "+" : "−") + Math.abs(Math.round(v / base * 100)) + "%" : "";
@@ -2615,43 +2629,58 @@ function donutHTML(A) {
     <text x="21" y="20" text-anchor="middle" class="dn-v">${esc(Math.round(A.exp).toLocaleString("tr-TR"))}</text><text x="21" y="25.5" text-anchor="middle" class="dn-l">gider</text></svg></div><div class="list">${legend}</div>`;
 }
 function dayBarsHTML(A, C) {
-  const max = Math.max(...A.byDay, 1), top = niceMax(max), cur = ym(C.T), todayN = A.per === cur ? C.T.getDate() : A.per < cur ? A.days : 0;
-  const cols = A.byDay.map((v, i) => { const d = A.per + "-" + pad(i + 1); return `<button class="dy-col ${i + 1 === C.T.getDate() && A.per === cur ? "now" : ""}" data-act="ana-day" data-date="${d}" aria-label="${i + 1}. gün: ${money0(v)}"><i style="height:${v > 0 ? Math.max(3, v / top * 100).toFixed(1) : 0}%"></i></button>`; }).join("");
-  const labs = A.byDay.map((v, i) => `<span>${[1, 5, 10, 15, 20, 25].includes(i + 1) || i + 1 === A.days ? i + 1 : ""}</span>`).join("");
+  const max = Math.max(...A.byDay, 1), top = niceMax(max), gecen = dayDiff(parseISO(A.bas), C.T) + 1, todayN = gecen > A.days ? A.days : Math.max(0, gecen), gunu = i => addDays(parseISO(A.bas), i);
+  const cols = A.byDay.map((v, i) => { const d = iso(gunu(i)); return `<button class="dy-col ${d === iso(C.T) ? "now" : ""}" data-act="ana-day" data-date="${d}" aria-label="${fmtD(gunu(i))}: ${money0(v)}"><i style="height:${v > 0 ? Math.max(3, v / top * 100).toFixed(1) : 0}%"></i></button>`; }).join("");
+  const labs = A.byDay.map((v, i) => `<span>${[1, 5, 10, 15, 20, 25].includes(gunu(i).getDate()) || i + 1 === A.days ? gunu(i).getDate() : ""}</span>`).join("");
   const active = A.byDay.slice(0, todayN || A.days), avg = todayN ? A.exp / todayN : 0, maxI = A.byDay.indexOf(max);
   return `<div class="dy-chart" style="grid-template-columns:repeat(${A.days},1fr)">${cols}</div><div class="dy-lab" style="grid-template-columns:repeat(${A.days},1fr)">${labs}</div>
-    ${kv([["Günlük ortalama", todayN ? money0(avg) : "—"], A.exp ? ["En çok harcanan gün", fmtD(parseISO(A.per + "-" + pad(maxI + 1))) + " · " + money0(max)] : null, ["Harcama olan gün", active.filter(x => x > 0).length + " / " + (todayN || A.days)]])}`;
+    ${kv([["Günlük ortalama", todayN ? money0(avg) : "—"], A.exp ? ["En çok harcanan gün", fmtD(gunu(maxI)) + " · " + money0(max)] : null, ["Harcama olan gün", active.filter(x => x > 0).length + " / " + (todayN || A.days)]])}`;
 }
+// harcama sayılmayan para hareketleri (borç ödemesi, aktarım, kişilerle borç) ayrı ve ayrıntılı gösterilir
+function odemeListesi(a, b) {
+  const g = {}, ekle = (k, t) => { (g[k] = g[k] || []).push(t); };
+  for (const t of S.tx.filter(t => t.date >= a && t.date <= b && !t.adj && !POINTS.has(t.kind))) {
+    const acc = accById(t.accountId); if (!acc) continue;
+    if (t.pkind && LOAN_PK.has(t.pkind)) ekle("Kişilerle borç alışverişi", t);
+    else if (t.kind === "odeme") ekle(acc.type === "kredi" ? "Kredi taksiti: " + kisa(acc) : "Kart ödemesi: " + kisa(acc), t);
+    else if (t.kind === "yatirma" && acc.type === "kmh" && t.transferId) ekle("Hesaba aktarım: " + kisa(acc), t);
+    else if (t.transferId && (t.kind === "cekim" || t.kind === "gider" || t.kind === "nakit")) ekle("Aktarım çıkışı: " + kisa(acc), t);
+  }
+  return Object.entries(g).map(([ad, l]) => [ad, r2(l.reduce((q, t) => q + t.amount, 0)), l.length]).sort((x, y) => y[1] - x[1]);
+}
+const odemeDokumu = A => { const l = odemeListesi(A.bas, A.son); return l.length ? `<div class="block"><div class="block-h"><h2>Ödemeler ve aktarımlar</h2><span>Harcamaya eklenmez</span></div><div class="list">${l.map(([ad, v, n]) => `<div class="row"><div class="main"><span class="t">${esc(ad)}</span><span class="s">${n} kayıt</span></div><div class="amt num">${money0(v)}</div></div>`).join("")}</div></div>` : ""; };
 function renderAnaliz(C) {
   const el = $("#analiz-body"); if (!el) return;
   if (!S.accounts.length) { el.innerHTML = emptyState(); return; }
   const at = S.anaTab || "harcama", seg = segHTML("ana-tab", [["harcama", "Harcama"], ["borc", "Borç"], ["yil", "Yıl"]], at);
   if (at === "borc") { el.innerHTML = seg + debtTab(C); return; }
   if (at === "yil") { el.innerHTML = seg + yearBlock(C); return; }
-  const cur = ym(C.T), per = S.anaMonth || cur, A = analyze(per), P = analyze(prevYm(per)), Y = yearMonth(per, C);
+  const g = donemGun(), cur = simdikiDonem(g), per = S.anaMonth || cur, A = analyze(per, g), P = analyze(prevYm(per), g), Y = yearMonth(per, C), baslik = g > 1 ? fmtD(parseISO(A.bas)) + " – " + fmtD(parseISO(A.son)) : ymLabel(per);
   const net = A.inc - A.exp, isCur = per === cur, future = per > cur;
   const planned = Y.incAct + Y.incPlan - Y.expAct - Y.expPlan;
-  const cmp = P.exp > 0 ? `Geçen aya göre gider ${pctTxt(A.exp - P.exp, P.exp)} (${money0(P.exp)})` : "";
-  el.innerHTML = seg + `<div class="btns" style="align-items:center"><button class="btn sm ghost" data-act="ana-nav" data-period="${prevYm(per)}" style="flex:0 0 auto" aria-label="Önceki ay">‹</button><b style="flex:1;text-align:center">${esc(ymLabel(per))}</b><button class="btn sm ghost" data-act="ana-nav" data-period="${nextYm(per)}" style="flex:0 0 auto" aria-label="Sonraki ay">›</button></div>
-    <section class="hero hx ${net < 0 ? "loss" : ""}"><span class="hx-l">${net >= 0 ? "Kâr" : "Zarar"} · ${isCur ? "bu ay şimdiye kadar" : "ay toplamı"}</span>
+  const cmp = P.exp > 0 ? `${g > 1 ? "Önceki döneme" : "Geçen aya"} göre gider ${pctTxt(A.exp - P.exp, P.exp)} (${money0(P.exp)})` : "";
+  el.innerHTML = seg + `<div class="btns" style="align-items:center"><button class="btn sm ghost" data-act="ana-nav" data-period="${prevYm(per)}" style="flex:0 0 auto" aria-label="Önceki ay">‹</button><b style="flex:1;text-align:center">${esc(baslik)}</b><button class="btn sm ghost" data-act="ana-nav" data-period="${nextYm(per)}" style="flex:0 0 auto" aria-label="Sonraki ay">›</button></div>
+    <div class="btns" style="flex-wrap:wrap">${[[1, "Takvim ayı"], [5, "5'inden"], [10, "10'undan"], [15, "15'inden"], [20, "20'sinden"]].concat([1, 5, 10, 15, 20].includes(g) ? [] : [[g, g + ". günden"]]).map(([k, ad]) => `<button class="btn sm ${k === g ? "pri" : "ghost"}" style="flex:0 0 auto" data-act="ana-gun" data-g="${k}">${ad}</button>`).join("")}<button class="btn sm ghost" style="flex:0 0 auto" data-act="range-open">Tarih seç</button></div>
+    <section class="hero hx ${net < 0 ? "loss" : ""}"><span class="hx-l">${net >= 0 ? "Kâr" : "Zarar"} · ${isCur ? (g > 1 ? "dönem şimdiye kadar" : "bu ay şimdiye kadar") : g > 1 ? "dönem toplamı" : "ay toplamı"}</span>
       <span class="big num">${net >= 0 ? "+" : "−"}${money(Math.abs(net))}</span>
       <div class="hero-row"><span>Gelen<b class="num">${money0(A.inc)}</b></span><span>Giden<b class="num">${money0(A.exp)}</b></span></div>
-      ${isCur || future ? `<span class="hero-sub">Ay sonu tahmini net: <b class="num">${signed0(planned)}</b> (bekleyen gelir ve ödemelerle)</span>` : ""}${cmp ? `<span class="hero-sub">${esc(cmp)}</span>` : ""}</section>
-    ${A.exp ? "" : `<div class="empty" style="padding:18px"><p>${esc(ymLabel(per))} için henüz gider kaydı yok. Asistana yazın ya da fiş fotoğrafı gönderin.</p></div>`}
+      ${g === 1 && (isCur || future) ? `<span class="hero-sub">Ay sonu tahmini net: <b class="num">${signed0(planned)}</b> (bekleyen gelir ve ödemelerle)</span>` : ""}${cmp ? `<span class="hero-sub">${esc(cmp)}</span>` : ""}</section>
+    ${A.exp ? "" : `<div class="empty" style="padding:18px"><p>${esc(baslik)} için henüz gider kaydı yok. Asistana yazın ya da fiş fotoğrafı gönderin.</p></div>`}
     ${A.exp || P.exp ? trendHTML(A, P, C) : ""}
     ${A.exp ? `<div class="block"><div class="block-h"><h2>Nereye harcandı</h2><span>Dilime dokunun</span></div>${donutHTML(A)}</div>
     <div class="block"><div class="block-h"><h2>Gün gün harcama</h2><span>Güne dokunun</span></div>${dayBarsHTML(A, C)}</div>
     <div class="block"><div class="block-h"><h2>Hangi hesaptan</h2></div><div class="list">${A.byAcc.map(([id, v]) => { const a = accById(id); return `<div class="row">${bankDot(a ? a.bank : "?")}<div class="main"><span class="t">${esc(accName(a))}</span><span class="s">%${Math.round(v / A.exp * 100)}</span></div><div class="amt num">${money0(v)}</div></div>`; }).join("")}</div></div>
     <div class="block"><div class="block-h"><h2>En büyük harcamalar</h2></div><div class="list">${A.top.map(txRow).join("")}</div></div>` : ""}
+    ${odemeDokumu(A)}
     <div class="btns"><button class="btn" data-act="products">Alışveriş geçmişi · ürün fiyatları</button></div>
     <div class="btns"><button class="btn pri" data-act="ana-ask" data-period="${per}">Asistana yorumlat</button></div>
     <p class="note">Gelen: gelir ve hesaba yatan para. Giden: harcama, nakit avans, KMH çekimi ve faiz. Hesaplar arası aktarımlar, kart borcu ödemeleri ve kişilerle borç hareketleri sayılmaz; aynı para iki kez görünmesin diye.</p>`;
 }
 function anaSheetHTML(s) {
   if (s.cat != null) {
-    const A = analyze(s.period), l = A.expTx.filter(t => catOf(t) === s.cat).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount), tot = l.reduce((x, t) => x + t.amount, 0);
+    const A = analyze(s.period, donemGun()), l = A.expTx.filter(t => catOf(t) === s.cat).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount), tot = l.reduce((x, t) => x + t.amount, 0);
     return `<div class="sheet-h"><h2>${esc(s.cat)}</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>
-      ${kv([["Ay", esc(ymLabel(s.period))], ["Toplam", money(tot)], ["Hareket", l.length + ""], ["Gider içindeki pay", "%" + Math.round(tot / Math.max(1, A.exp) * 100)]])}<div class="list">${l.map(txRow).join("")}</div>`;
+      ${kv([["Dönem", esc(donemGun() > 1 ? fmtD(parseISO(A.bas)) + " – " + fmtD(parseISO(A.son)) : ymLabel(s.period))], ["Toplam", money(tot)], ["Hareket", l.length + ""], ["Gider içindeki pay", "%" + Math.round(tot / Math.max(1, A.exp) * 100)]])}<div class="list">${l.map(txRow).join("")}</div>`;
   }
   const l = S.tx.filter(t => t.date === s.date && !t.transferId && !POINTS.has(t.kind)), out = l.filter(t => EXP_KINDS.has(t.kind)).reduce((x, t) => x + t.amount, 0), inn = l.filter(t => INC_KINDS.has(t.kind)).reduce((x, t) => x + t.amount, 0);
   return `<div class="sheet-h"><h2>${esc(fmtD(parseISO(s.date)))}</h2><button class="x" data-act="close" aria-label="Kapat">✕</button></div>
@@ -3831,6 +3860,7 @@ document.addEventListener("click", e => {
     case "rep-nav": S.repMonth = el.dataset.period; render(); break;
     case "memory": openSheet({type:"memory"}); break;
     case "ana-nav": S.anaMonth = el.dataset.period; render(); window.scrollTo(0, 0); break;
+    case "ana-gun": S.ui = {...uiGet(), donemGun:+el.dataset.g}; S.anaMonth = null; saveAccounts(); render(); break;
     case "ana-cat": openSheet({type:"ana", cat:el.dataset.cat, period:el.dataset.period}); break;
     case "ana-day": openSheet({type:"ana", date:el.dataset.date}); break;
     case "ana-ask": { const per = el.dataset.period; closeSheet(); S.view = "asistan"; try { localStorage.setItem(LS_VIEW, S.view); } catch (er) {} render(); renderChat(); ask(ymLabel(per) + " ayındaki harcamalarımı analiz et: günlük ortalama, nereye ne kadar harcadım, geçen aya göre fark, nerede tasarruf edebilirim?"); break; }
@@ -6517,6 +6547,11 @@ function zDay(yarin) { // saatli işler yerinde, kalanlar önem sırasıyla boş
 // ---- 3) kayıtlı bilgilerden yanıt (öğretilenler, notlar, tarihler)
 function zMemory(n) { if (!/ne zaman|nerede|nerde|neydi|kimdi|\bkim\b|kacti|kac(inci)?\b|\bne\b|nedir|hatirliyor mu/.test(n)) return ""; const dur = new Set("ne zaman nerede nerde neydi kimdi kim kac kacti nedir benim bizim var yok mi mu bana soyle hatirliyor musun gun gunu numarasi bir bu".split(" ")), w = n.split(" ").filter(x => x.length > 2 && !dur.has(x) && !/^(oldu|isi|isim|durumda|zaman|var|ilgili|hakkinda|olan)|(acak|ecek)(tim|tik|ti)?$|^miydi/.test(x)); if (!w.length) return ""; const P = (S.memory || []).map(m => m.text).concat(ntAll().map(x => ntLine(x)), (S.tracks || []).map(t => t.name + " · " + fmtDY(parseISO(t.date)))); const sc = P.map(t => { const k = plainT(t), kb = k.replace(/ /g, ""); return [w.filter(x => k.includes(x.length > 5 ? x.slice(0, 5) : x) || x.length > 5 && kb.includes(x.slice(0, 5))).length, t]; }).sort((a, b) => b[0] - a[0]); return sc.length && sc[0][0] >= Math.max(1, Math.ceil(w.length * .7)) && (w.length > 1 || sc[0][0] === 1 && w[0].length > 4) ? "Kayıtlarınızda şu var: " + sc.filter(x => x[0] === sc[0][0]).slice(0, 3).map(x => x[1]).join("\n") : ""; }
 
+// "Otomatik" görünüm saate bakar: 07.00–19.00 açık, gece koyu. Uygulama açıkken saat değişince kendiliğinden döner
+const gunIsigi = () => { const h = new Date().getHours(); return h >= 7 && h < 19 ? "light" : "dark"; };
+function temaSaat() { if (typeof SEC !== "undefined" && SEC.locked) return; const d = document.documentElement; if ((uiGet().tema === "" || localStorage.getItem("vip-tema") === "") && d.dataset.theme !== gunIsigi()) { d.dataset.theme = gunIsigi(); const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = getComputedStyle(document.body).backgroundColor; } }
+setInterval(() => { try { temaSaat(); } catch (e) {} }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) try { temaSaat(); } catch (e) {} });
 // ---- 4) konuşarak programı düzenleme: liste, sayfa, ad, tema, kısayol
 const SAYFA = {hareket:["hareketler", "hareket"], gelir:["gelir ve gider", "gelir gider", "gelir"], takip:["takip"], notlar:["notlar", "not"], alisveris:["alisveris"], arac:["arac", "araba"], otelciro:["otel"], butce:["butce ve hedef", "butce", "birikim"], isletme:["on muhasebe", "muhasebe", "isletme", "stok", "teklif", "cari"], moduller:["bolumler", "moduller"]}, BOLUM = {dikkat:["dikkat", "uyari"], ay:["bu ay harcanan", "ay karti", "harcama karti"], takvim:["odeme takvimi", "takvim"], hatirlat:["hatirlatmalar"], otel:["otel karti", "otel alacagi"], is:["maas ve is", "maas"], cekilis:["cekilis"], sirada:["siradaki odemeler"]};
 const baslik = s => { s = String(s).trim().replace(/^["“'‘]+|["”'’.!?]+$/g, "").trim(); return s ? s.charAt(0).toLocaleUpperCase("tr") + s.slice(1) : s; };
@@ -6543,7 +6578,7 @@ function zEdit(text) {
   if (/(gizle|kaldir|gorunmesin|istemiyorum|goster|geri getir|geri koy|ac|basa al|basa koy|en uste|sona al|en alta)$/.test(n) && /sayfa|bolum|menu|sekme|kutu|ana sayfa/.test(n)) { const s = sayfaBul(n); if (s) { const gz = /(gizle|kaldir|gorunmesin|istemiyorum)$/.test(n), gs = /(goster|geri getir|geri koy|ac)$/.test(n), key = s.ne === "bolum" ? "b:" + s.k : s.k, ad = baslik(SUBV[s.k] || s.ad); if (gz) return R("“" + ad + "” gizlendi. Kayıtlar silinmedi; “" + s.ad + " sayfasını geri getir” deyince döner.", [uiSet(ad + " gizlendi", () => { const u = uiGet(); S.ui = {...u, gizli:[...new Set(u.gizli.concat([key]))]}; })]); if (gs) return R("“" + ad + "” yeniden görünüyor.", [uiSet(ad + " geri geldi", () => { const u = uiGet(); S.ui = {...u, gizli:u.gizli.filter(x => x !== key)}; })]); if (s.ne === "sayfa") { const son = /(sona al|en alta)$/.test(n); return R("“" + ad + "” menüde " + (son ? "en sona" : "en başa") + " alındı.", [uiSet(ad + " taşındı", () => { const u = uiGet(), r = Object.keys(SAYFA).filter(x => x !== s.k), c = u.sira.length ? u.sira.filter(x => x !== s.k) : r; S.ui = {...u, sira:son ? c.concat([s.k]) : [s.k].concat(c)}; })]); } } }
   if ((m = ham.match(/^(.+?)\s+(?:sayfasının|sayfasinin|bölümünün|bolumunun|sekmesinin)\s+(?:adını|adini|ismini)\s+(.+?)\s+(?:yap|olarak değiştir|olsun)$/iu))) { const s = sayfaBul(plainT(m[1]) + " sayfa"); if (s && s.ne === "sayfa") { const y = baslik(m[2]); return R("Sayfanın adı artık “" + y + "”.", [uiSet("Sayfa adı: " + y, () => { const u = uiGet(); S.ui = {...u, ad:{...u.ad, [s.k]:y}}; })]); } }
   if (/(yazi|yazilar|yazilari|harf|harfler).*(buyut|buyuk|buyusun)/.test(n)) return R("Yazıları büyüttüm.", [uiSet("Yazı boyu büyüdü", () => { const u = uiGet(); S.ui = {...u, boy:Math.min(1.3, (u.boy || 1) + .1)}; })]); if (/(yazi|yazilar|yazilari|harf|harfler).*(kucult|kucuk|kuculsun)/.test(n)) return R("Yazıları küçülttüm.", [uiSet("Yazı boyu küçüldü", () => { const u = uiGet(); S.ui = {...u, boy:Math.max(.85, (u.boy || 1) - .1)}; })]); if (/yazi.*(normal|eski)/.test(n)) return R("Yazı boyu normale döndü.", [uiSet("Yazı boyu normal", () => { S.ui = {...uiGet(), boy:1}; })]);
-  if ((m = n.match(/(koyu|karanlik|gece|acik|aydinlik|gunduz|otomatik) (tema|mod|renk|gorunum)/)) && !/nedir/.test(n)) { const t = /koyu|karanlik|gece/.test(m[1]) ? "dark" : /otomatik/.test(m[1]) ? "" : "light"; return R(t === "dark" ? "Koyu görünüme geçtim." : t ? "Açık görünüme geçtim." : "Görünüm telefonun ayarını izleyecek.", [uiSet("Görünüm değişti", () => { S.ui = {...uiGet(), tema:t}; })]); }
+  if ((m = n.match(/(koyu|karanlik|gece|acik|aydinlik|gunduz|otomatik) (tema|mod|renk|gorunum)/)) && !/nedir/.test(n)) { const t = /koyu|karanlik|gece/.test(m[1]) ? "dark" : /otomatik/.test(m[1]) ? "" : "light"; return R(t === "dark" ? "Koyu görünüme geçtim." : t ? "Açık görünüme geçtim." : "Otomatik görünüm: gündüz açık, akşam 19.00’dan sabah 07.00’ye kadar koyu.", [uiSet("Görünüm değişti", () => { S.ui = {...uiGet(), tema:t}; })]); }
   if ((m = ham.match(/^(?:senin adın|senin adin|adın|adin|sana)\s+(?:bundan sonra |artık |artik )?(.+?)\s+(?:olsun|diyeceğim|diyecegim)$/iu)) && m[1].split(" ").length < 3) { const y = baslik(m[1]); vsave({ad:y}); render(); return R("Tamam, adım artık " + y + "."); }
   if ((m = ham.match(/(?:açılışta|acilista|açılınca|karşılarken|karsilarken)\s+(.+?)\s+(?:de|desin|söyle|diye karşıla)$/iu))) { vsave({hi:baslik(m[1])}); return R("Açılışta “" + baslik(m[1]) + "” diyeceğim."); }
   if ((m = ham.match(/^(?:yeni )?(.+?)\s+kategorisi(?:ni)?\s+(ekle|oluştur|olustur|sil|kaldır|kaldir)$/iu))) { const ad = baslik(m[1]); if (/^(sil|kald)/i.test(m[2])) { if (!(S.extraCats || []).some(c => norm(c) === norm(ad))) return R("“" + ad + "” sizin eklediğiniz bir kategori değil; hazır kategoriler silinmez."); return R("“" + ad + "” kategorisi kaldırıldı.", [{op:"cmd", a:{op:"delcat", name:ad}}]); } return R("“" + ad + "” kategorisi eklendi.", [{op:"cmd", a:{op:"add_category", name:ad}}]); }
@@ -7280,6 +7315,16 @@ function faturaGun(t) { const n = norm(t); let m; if ((m = n.match(/\bayin (\d{1
 // puan bakiyesi ve nakit + kart bölüşerek ödeme: öteki kurallardan önce bakılır
 function kartSoz(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n; if (!n) return null;
+  // "15'inden 15'ine analiz", "10undan 10una", "takvim ayına dön": analiz dönemi kullanıcıya göre ayarlanır
+  { const d = n.replace(/['’]/g, ""), q = d.match(/(?:^|\b)(?:ayin )?(\d{1,2}) ?(?:s?[iu])?n?d[ae]n (?:sonraki ayin |diger ayin )?(\d{1,2}) ?(?:s?[iu])?n?[ae]\b/);
+    const takvim = /\b(takvim ayi\w*|ay basindan ay sonuna|ayin 1 ?inden)\b/.test(d) && /\b(analiz|donem|ayarla|don|cevir|yap)\w*/.test(d);
+    if (takvim || q && /\b(analiz\w*|donem\w*|rapor\w*|ozet\w*|harcama\w*|gelir\w*|gider\w*|hesapla|ayarla|goster)\b/.test(d)) {
+      const g1 = q ? +q[1] : 1, g2 = q ? +q[2] : 1;
+      if (takvim || (g1 === g2 && g1 >= 1 && g1 <= 28)) { S.ui = {...uiGet(), donemGun:takvim ? 1 : g1}; S.anaMonth = null; saveAccounts(); render();
+        const g = donemGun(), [a, b] = donemSinir(simdikiDonem(g), g), A = analyze(simdikiDonem(g), g), od = odemeListesi(a, b).slice(0, 5);
+        return {reply:(g > 1 ? "Analiz dönemi artık ayın " + g + ". gününden sonraki ayın " + (g - 1) + ". gününe kadar." : "Analiz takvim ayına döndü.") + "\n" + fmtD(parseISO(a)) + " – " + fmtD(parseISO(b)) + ": gelen " + money0(A.inc) + ", giden " + money0(A.exp) + ", fark " + (A.inc - A.exp >= 0 ? "+" : "−") + money0(Math.abs(A.inc - A.exp)) + "." + (A.cats.length ? "\nEn çok: " + A.cats.slice(0, 5).map(([k, v]) => k + " " + money0(v)).join(", ") + "." : "") + (od.length ? "\nÖdemeler (harcamaya eklenmez): " + od.map(([ad, v]) => ad + " " + money0(v)).join(", ") + "." : ""), actions:[]}; }
+      if (g1 >= 1 && g1 <= 31 && g2 >= 1 && g2 <= 31 && g1 !== g2) { const T = today(), a = new Date(T.getFullYear(), T.getMonth() - (g1 > T.getDate() ? 1 : 0), g1), b = new Date(a.getFullYear(), a.getMonth() + (g2 < g1 ? 1 : 0), g2), r = rangeReport("analiz " + iso(a).split("-").reverse().join(".") + " " + iso(b).split("-").reverse().join("."));
+        if (r) return {reply:r, actions:[]}; } } }
   // bankanın ekstre bildirimi yeni bir borç ya da fatura değildir; kart zaten kayıtlarda
   if (text.length < 220 && /\bekstre\w*/.test(n) && /\b(asgari|son odeme)\b/.test(n) && /\d,\d{2}/.test(String(text))) { const no = (n.match(/\b(\d{4}) (?:nolu|ile biten|no'?lu)\b/) || [])[1], a = no ? S.accounts.find(x => x.type === "kart" && (x.last4 === no || (x.cards || []).includes(no))) : matchAccount(s);
     if (a && a.type === "kart") { const c = cardCalc(a, today()); return {reply:"Ekstre bildirimi: " + kisa(a) + ". Yeni bir harcama ya da fatura yazmadım. Kayıtlardaki ekstre " + money(c.stmt) + ", asgari " + money(c.min) + ". Bankadakiyle farklıysa ekstre dosyasını yükleyin.", actions:[]}; } }
@@ -7608,7 +7653,7 @@ function baglam(text) {
   { const px = [...A].reverse().find(x => ["ptx", "plog"].includes(x.op)), pid = px && ((px.t || px.tx || {}).personId || (px.p || {}).id) || Zc.kisi, p = pid && personById(pid), q = plainT(vNum2(text)), m = p && q.match(/^(?:bana |o |bugun |dun )*(\d[\d.,]*)( bin)? ?(?:lira\w*|tl\w*|\w{1,4})? ?(?:geri )?(verdi|odedi|gonderdi|getirdi)$/); if (m && !acc) return {text:p.name + (/\bdun\b/.test(q) ? " dün " : " ") + m[1] + (m[2] || "") + " lira borcunu geri verdi"}; }
   return null; }
 async function zekaAsync(text) { let r = zeka(text); if (r && r.devam) return r; if (!r) { const y = Z_SORU.test(plainT(text)) || !/\d/.test(text) ? sirala(text) : null; if (y && y.t) { text = y.t; r = y; } else if (y) return y; } if (!r || !r.sozluk) return r; if (r.t) text = r.t; await brainDict(); const a = BY() && BY().anlam(text); if (a && a.tur === "bilgi") return {reply:a.text}; return /demek|anlam|mana|zit|karsit|hece|tersi/.test(plainT(text)) ? {reply:"Bu sözü sözlüğümde bulamadım. Anlamını söylerseniz öğrenirim: “… dediğimde … anla”."} : null; }
-function uiApply() { const u = uiGet(), d = document.documentElement; const t = u.tema === undefined ? "dark" : u.tema; if (t) d.dataset.theme = t; else delete d.dataset.theme; try { localStorage.setItem("vip-tema", t); } catch (e) {} { const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = getComputedStyle(document.body).backgroundColor; } document.body.style.zoom = u.boy && u.boy !== 1 ? String(u.boy) : ""; }
+function uiApply() { const u = uiGet(), d = document.documentElement; const t = u.tema === undefined ? "dark" : u.tema; d.dataset.theme = t || gunIsigi(); try { localStorage.setItem("vip-tema", t); } catch (e) {} { const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = getComputedStyle(document.body).backgroundColor; } document.body.style.zoom = u.boy && u.boy !== 1 ? String(u.boy) : ""; }
 function renderListe() { const el = $("#liste-body"); if (!el || S.view !== "liste") return; const l = (S.lists || []).find(x => x.id === S.liste) || (S.lists || [])[0]; if (!l) { el.innerHTML = `<p class="note">Bölüm yok. Asistana “kitaplar listesi oluştur” diyebilirsiniz.</p>`; return; }
   el.innerHTML = `<form class="ask" id="ls-f"><input id="ls-i" placeholder="${esc(l.ad)} için yeni kayıt" aria-label="Yeni kayıt" style="padding-left:10px"><button aria-label="Ekle"><svg class="i" width="20" height="20" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></form>${l.items.length ? `<div class="list">${l.items.slice().sort((a, b) => !!a.done - !!b.done).map(x => `<div class="row"><button class="btn sm ${x.done ? "" : "ghost"}" data-act="ls-done" data-id="${x.id}" aria-label="${x.done ? "Geri aç" : "Tamamla"}">${x.done ? "✓" : "○"}</button><div class="main"><span class="t" style="white-space:normal${x.done ? ";text-decoration:line-through;opacity:.6" : ""}">${esc(x.t)}</span></div><button class="del" data-act="ls-del" data-id="${x.id}">Sil</button></div>`).join("")}</div>` : `<p class="note">Henüz kayıt yok. Yukarıdan ekleyin ya da asistana “${esc(l.ad)} listesine … ekle” deyin.</p>`}`;
   { const L = l.items.map(x => (x.t.match(/(\d[\d.,]*)( bin)?\s*(?:lira|tl|₺)/i) || [])).filter(m => m[1]).map(m => parseTRNumber(m[1]) * (m[2] ? 1000 : 1)); if (L.length) el.insertAdjacentHTML("beforeend", `<div class="list">${mdRow("Toplam", L.length + " tutarlı kayıt", "<b>" + money(L.reduce((a, b) => a + b, 0)) + "</b>")}</div>`); }
