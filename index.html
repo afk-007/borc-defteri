@@ -2517,7 +2517,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612310557 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202612311044 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -7296,6 +7296,16 @@ function kartSoz(text) {
       if (/\b(karta|kartima|kartina)\b/.test(n) && /\b(yatti|yatirildi)\b/.test(n) && !/\b(iade\w*|puan\w*|para iadesi)\b/.test(n)) return R(kisa(a) + " kartına " + money(v) + " ödeme yazdım. İade idiyse “iade” deyin.", [yaz("odeme", "Karta yatan")]);
       // karttan kasaya para çekmek nakit avanstır
       const kasa = S.accounts.find(x => x.type === "nakit"); if (kasa && /\bkasaya\b/.test(n) && /\b(cektim|cektik)$|\bcektim\b/.test(n) && /\b(karttan|kartindan|kartimdan)\b/.test(n)) return R(money(v) + " " + kisa(a) + " nakit avans, kasaya giriş yazdım.", [yaz("nakit", "Nakit avans"), yaz("gelir", "Karttan çekilen nakit", kasa)]); } }
+  { const a = matchAccount(s), oder = /\b(odedim|odedik|yatirdim|kapattim|attim)$/.test(n), ode = (v, ds) => R(kisa(a) + " kartına " + money(v) + " ödeme yazdım.", [{op:"add", accountId:a.id, kind:"odeme", amount:v, date:parseDate(n), installments:1, desc:ds, category:""}]);
+    // "asgarinin iki katını yatırdım", "borcumun yarısını ödedim": tutar hesaptan bulunur
+    if (a && a.type === "kart" && oder) { const rest = s.replace(a.last4 || "-", " ");
+      let q = rest.match(/\basgari\w* (\d) kat\w*/); if (q && +q[1] >= 2) { const v = r2(cardCalc(a, today()).min * +q[1]); if (v > 0) return ode(v, "Asgarinin " + q[1] + " katı"); }
+      if (/\byarisi\w*/.test(n) && /\b(borc\w*|ekstre\w*)\b/.test(n) && !/\d{2,}/.test(rest)) { const c = cardCalc(a, today()), v = r2((/\bekstre/.test(n) ? c.stmt : c.debt) / 2); if (v > 0) return ode(v, "Borcun yarısı"); } }
+    // ekstrenin kesilmesi harcama değildir
+    if (/\bekstre\w* (kesildi|geldi)\b/.test(n)) return R("Ekstre kesilmesi yeni bir harcama değildir; hiçbir şey kaydetmedim." + (a && a.type === "kart" ? " Kayıtlardaki ekstre " + money(cardCalc(a, today()).stmt) + ". Farklıysa ekstre dosyasını yükleyin." : ""), []); }
+  // "kasayı 3000 yap", "cüzdanda 750 lira var": kasa o tutara eşitlenir, gider yazılmaz
+  { const kasa = S.accounts.find(x => x.type === "nakit"), q = s.match(/^(?:nakit )?(?:kasayi|kasadaki parayi|kasami) (\d[\d.,]*)( bin)? (?:lira )?(?:yap|olsun|ayarla|esitle|olarak ayarla)$/) || s.match(/^(?:su an |simdi )?(?:kasada|kasamda|cuzdanda|cuzdanimda|uzerimde|cebimde) (\d[\d.,]*)( bin)?(?: lira| tl)? (?:nakit )?(?:para )?var$/);
+    if (kasa && q) { const v = say(q[1], q[2]); if (v >= 0) return R("Kasayı " + money(v) + " olarak eşitledim.", [{op:"reconcile", accountId:kasa.id, balance:v}]); } }
   // eksik yatırılan kira tam ödenmiş sayılmaz
   if (/\bkira\w*/.test(n) && /\b(eksik|kismi|kismen|bir kismi\w*|yarim|yarisini)\b/.test(n) && /(yatir|ode|gel|gonder|verdi)\w*/.test(n)) {
     const r = (S.recurring || []).find(x => /kira/.test(norm(x.name))), q = s.match(/(\d[\d.,]*)( bin)?/), v = q ? say(q[1], q[2]) : 0;
