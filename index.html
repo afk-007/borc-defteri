@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701011638 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701011846 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4320,14 +4320,15 @@ async function ocrImage(img) {
   ocrKur();
   try {
     const w = await ocrW; await w.setParameters({tessedit_pageseg_mode:"4", preserve_interword_spaces:"0"});
-    const hazir = await ocrHazirla(img), {data} = await w.recognize(hazir); let son = {text:data.text || "", conf:+data.confidence || 0};
+    const hazir = await ocrHazirla(img), duz = await ocrGolge(hazir), {data} = await w.recognize(duz || hazir); let son = {text:data.text || "", conf:+data.confidence || 0};
     // toplam doğrulanamadıysa kırpılmış görselle bir kez daha okunur; hâlâ okunmuyorsa fiş yan çekilmiş olabilir
     // tek geçiş yetmiyor: aynı fotoğraf farklı boyutta okununca başka satırlar çıkıyor; en çok şey okunan geçiş alınır
     const sozluk = docWords(), puan = o => { const t = fisToplam(fisDuzelt(o.text)); return (t.v ? 1000 : t.aday.length || t.tek ? 400 : 0) + 15 * Math.min(20, new Set((o.text.match(/\p{L}{3,}/gu) || []).map(k => norm(k)).filter(k => sozluk.has(k))).size) + o.conf; };
     const metinler = [son.text], dene = async g => { if (!g) return; const {data:d2} = await w.recognize(g), o = {text:d2.text || "", conf:+d2.confidence || 0}; metinler.push(o.text); if (puan(o) > puan(son)) son = o; };
     const bitti = () => !!fisToplam(fisDuzelt(son.text)).v, t0 = Date.now(), vakit = () => Date.now() - t0 < 25000; // toplam süre sınırı 45 sn
     const belge = () => son.conf >= 80 && docReadable(son.text) && !/\b(toplam|topkdv|fis ?no)\b/.test(plainBelge(son.text.replace(/\n/g, " "))); // temiz okunan fatura/dekont
-    if (!bitti() && !belge()) await dene(await ocrBoy(hazir, 1700));
+    if (!bitti() && !belge() && duz) await dene(hazir);
+    if (!bitti() && !belge() && vakit()) await dene(await ocrBoy(hazir, 1700));
     if (!bitti() && !belge() && vakit() && hazir instanceof Blob) { const o = await ocrSeyrek(w, hazir); const q = o && fisToplam(fisDuzelt(o.text)); if (o) metinler.push(o.text); if (q && (q.v || q.aday.length || q.tek) && puan(o) > puan(son)) son = o; }
     if (!bitti() && !belge() && vakit()) await dene(await ocrBoy(hazir, 1000));
     if (!bitti() && !belge() && vakit()) await dene(await ocrKagit(img));
@@ -4357,6 +4358,18 @@ async function ocrSeyrek(w, hazir) {
     for (const q of kelime) { const y = orta(q), h = q.bbox.y1 - q.bbox.y0; let r = satir.find(x => Math.abs(x.y - y) < Math.max(x.h, h) * .6); if (!r) satir.push(r = {y, h, w:[]}); r.w.push(q); r.y = r.w.reduce((t, k) => t + orta(k), 0) / r.w.length; }
     return {text:satir.sort((a, z) => a.y - z.y).map(r => r.w.sort((a, z) => a.bbox.x0 - z.bbox.x0).map(q => q.text).join(" ")).join("\n"), conf:+data.confidence || 0};
   } catch (e) { console.warn("seyrek", e); return null; }
+}
+// gölge ve eşit olmayan ışık: her nokta, bulanıklaştırılmış arka planına bölünür; kağıt beyaz, yazı koyu kalır
+async function ocrGolge(img) {
+  try {
+    if (!(img instanceof Blob)) return null;
+    const b = await createImageBitmap(img), W = b.width, H = b.height, tuval = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return [c, c.getContext("2d", {willReadFrequently:true})]; };
+    const [c, g] = tuval(), [bg, gb] = tuval(); if (!("filter" in gb)) return null; // süzgeç desteklenmiyorsa bölme sayfayı bembeyaz yapar
+    g.drawImage(b, 0, 0); gb.filter = "blur(" + Math.round(W / 60) + "px)"; gb.drawImage(c, 0, 0); if (b.close) b.close();
+    const a = g.getImageData(0, 0, W, H), p = a.data, z = gb.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < p.length; i += 4) { const v = Math.min(255, p[i] * 230 / Math.max(30, z[i])); p[i] = p[i + 1] = p[i + 2] = v < 180 ? v * .75 : 255; }
+    g.putImageData(a, 0, 0); return await new Promise(r => c.toBlob(r, "image/png"));
+  } catch (e) { return null; }
 }
 async function ocrBoy(img, W) {
   try { if (!(img instanceof Blob)) return null; const b = await createImageBitmap(img), c = document.createElement("canvas"); c.width = W; c.height = Math.round(b.height * W / b.width); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(b, 0, 0, W, c.height); if (b.close) b.close(); return await new Promise(r => c.toBlob(r, "image/png")); } catch (e) { return null; }
@@ -7148,7 +7161,7 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   { const yaz = v => String(r2(v)).replace(".", ","), t = String(text); let q;
     if ((q = t.match(/(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)(?:l[ıi]k)(.*?ald[ıi]m)(.*?)[,.]?\s+(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)?\s+indirim\s+(?:yapt[ıi]lar|yapt[ıi])(?![\p{L}])/iu)) && say(q[1]) > say(q[4]) && say(q[4]) > 0) return {devam:t.replace(q[0], yaz(say(q[1]) - say(q[4])) + " liralık" + q[2] + q[3])};
     if ((q = t.match(/(?<![\d.,])(\d{1,2})\s+(?:kere|kez)\s+(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)l[ıi]k/iu)) && +q[1] > 1) return {devam:t.replace(q[0], yaz(+q[1] * say(q[2])) + " liralık")};
-    if ((q = t.match(/(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+verdim,?\s+(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+(?:de|da)\s+bahşiş(?:\s+verdim)?/iu))) return {devam:t.replace(q[0], yaz(say(q[1]) + say(q[2])) + " lira verdim")};
+    if ((q = t.match(/(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+verdim,?\s+(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+(?:de|da)\s+bahşiş(?:\s+verdim)?(?!\s+(?:istem|isted|vermed|bırakmad))(?![\p{L}])/iu))) return {devam:t.replace(q[0], yaz(say(q[1]) + say(q[2])) + " lira verdim")};
     if ((q = t.match(/(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+tuttu,?\s+(\d|iki|üç|dört|beş)\s+kişi\s+(?:bölüştük|paylaştık)/iu))) { const k = +q[2] || {iki:2, "üç":3, "dört":4, "beş":5}[q[2].toLocaleLowerCase("tr")]; if (k > 1) return {devam:t.replace(q[0], yaz(say(q[1]) / k) + " lira verdim")}; } }
   const nakitHesap = () => S.accounts.find(x => x.type === "nakit");
   // aynı anlamdaki söyleyişler tanınan kalıba çevrilir
@@ -7776,6 +7789,18 @@ function faturaGun(t) { const n = norm(t); let m; if ((m = n.match(/\bayin (\d{1
 // puan bakiyesi ve nakit + kart bölüşerek ödeme: öteki kurallardan önce bakılır
 function kartSoz(text) {
   const n = plainT(text), s = BY() ? BY().sayiya(n) : n; if (!n) return null;
+  // karta yansıyan taksit, ilk alışverişte zaten yazılmıştır
+  if (/\btaksi(di|ti) (cekildi|yansidi|kesildi)\b/.test(n) && !/kredi/.test(n) && (matchAccount(s) || {}).type === "kart") return {reply:"Karta yansıyan taksit yeni harcama değildir; alışveriş bir kez yazılır. Bu alışveriş kayıtlı değilse toplam tutarı ve taksit sayısını söyleyin; şimdi bir şey yazmadım.", actions:[]};
+  // soru, tam geri alınan para ve "puandan değil": kayıt yazılmaz
+  if (/\d.*\b(odeyecek|verecek) (mi|mu)$/.test(n)) return {reply:"Bunu soru olarak anladım; bir şey yazmadım. Olduysa soru eki olmadan söyleyin.", actions:[]};
+  { const q = n.match(/(\d[\d.,]*)(?: lira| tl)? verdim (\d[\d.,]*)(?: lira| tl)? geri aldim/); if (q && parseTRNumber(q[1]) === parseTRNumber(q[2])) return {reply:"Verdiğiniz paranın tamamını geri almışsınız; harcama yazmadım.", actions:[]}; }
+  if (/\bpuan\w* degil$/.test(n)) return {reply:"Hangi kısmın puanla ödendiğini anlayamadım; bir şey yazmadım. Karttan çekilen ve puandan düşen tutarı ayrı söyleyin.", actions:[]};
+  // "ahmetten 500 aldım geri vereceğim": borçtur
+  { const q = s.match(/^(\S+?)(?:dan|den|tan|ten) (\d[\d.,]*)( bin)?(?: lira| tl)? aldim geri (?:verecegim|odeyecegim)$/), k = q && ekKisi(q[1]), ad = k && (k.p ? k.p.name : ekAd(text, k.ad)), v = q ? parseTRNumber(q[2]) * (q[3] ? 1000 : 1) : 0; if (ad && v > 0) return {reply:ad + " için " + money(v) + " borcunuzu yazdım.", actions:[{op:"person_tx", personName:ad, pkind:"borc_al", accountId:null, amount:v, date:iso(today())}]}; }
+  // para bozdurmak harcama da gelir de değildir
+  if (/\bbozdur(up|dum)\b.*\d+ ?l[iu]k (aldim|yaptirdim)$/.test(n)) return {reply:"Para bozdurmak gelir ya da gider değildir; bir şey yazmadım.", actions:[]};
+  // "1200 ödedim 400ünü ali verecek": kendi payınız harcama, kalanı alacak
+  { const q = n.match(/(\d[\d.,]*)(?: lira| tl)? (?:odedim|verdim) (\d[\d.,]*) ?(?:sini|unu|ini|u|i)? (\S+) (?:odeyecek|verecek)(?: [a-z]+)?$/), a = q && matchAccount(s); if (q && a && a.type !== "kredi") { const top = parseTRNumber(q[1]), pay = parseTRNumber(q[2]), k = ekKisi(q[3]), ad = k && k.p ? k.p.name : baslik(q[3]); if (top > pay && pay > 0) return {reply:money(r2(top - pay)) + " sizin harcamanız, " + money(pay) + " " + ad + " için alacak yazdım.", actions:[{op:"add", accountId:a.id, kind:{kart:"harcama", kmh:"cekim", nakit:"gider"}[a.type], amount:r2(top - pay), date:parseDate(n), installments:1, desc:"Ortak harcama", category:catFor(" " + n + " ")}, {op:"person_tx", personName:ad, pkind:"borc_ver", accountId:a.id, amount:pay, date:iso(today())}]}; } }
   { let q; const kasa = /\b(nakit|elden)\b/.test(n) ? S.accounts.find(x => x.type === "nakit") : null, kisiAd = w => { const k = ekKisi(w); return k && (k.p ? k.p.name : ekAd(text, k.ad)); };
     // "ahmetten 1000 aldım 400ünü geri verdim": alınan borç ve geri ödenen ayrı yazılır
     if ((q = s.match(/^(\S+?)(?:dan|den|tan|ten) (\d[\d.,]*)( bin)?(?: lira| tl)? (?:borc )?aldim (\d[\d.,]*) ?(?:sini|unu|ini|u|i)? geri (?:verdim|odedim)(?: nakit| elden)?$/))) { const ad = kisiAd(q[1]), v = parseTRNumber(q[2]) * (q[3] ? 1000 : 1), g = parseTRNumber(q[4]); if (ad && v > g && g > 0) return {reply:ad + " için " + money(v) + " borç, " + money(g) + " geri ödeme yazdım.", actions:[{op:"person_tx", personName:ad, pkind:"borc_al", accountId:kasa ? kasa.id : null, amount:v, date:iso(today())}, {op:"person_tx", personName:ad, pkind:"ode", accountId:kasa ? kasa.id : null, amount:g, date:iso(today())}]}; }
@@ -8695,7 +8720,15 @@ async function askCore(text, doc, re) {
   if (!doc) text = text.replace(/(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+tuttu,?\s+(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+(?:de|da)\s+bahşiş\s+(?:bıraktım|verdim)/iu, (x, a, b) => String(r2(parseTRNumber(a) + parseTRNumber(b))).replace(".", ",") + " lira verdim")
     .replace(/^(\S+(?:ya|ye|a|e))\s+olan\s+(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)?\s+borcumu\s+(?:kapattım|ödedim)\s*$/iu, "$1 borcumu ödedim $2 lira")
     .replace(/^(\S+(?:m|n))\s+bayramda\s+(\d[\d.]*\s*(?:lira|tl)?\s+verdi)\s*$/iu, "$1 $2");
+  if (!doc) { const q = text.match(/(?<![\d.,])(\d[\d.]*)\s*(?:lira|tl)\s+aldım\s+(\d[\d.]*)\s*(?:lira|tl)l[ıi]k\s+.+?\s+ve\s+(\d[\d.]*)\s*(?:lira|tl)l[ıi]k/iu); if (q && Math.abs(parseTRNumber(q[1]) - parseTRNumber(q[2]) - parseTRNumber(q[3])) < .01) text = text.replace(/(?<![\d.,])\d[\d.]*\s*(?:lira|tl)\s+aldım\s+/iu, "") + " aldım"; }
+  // "3 fatura ödedim toplam 1400": baştaki sayı adettir
+  if (!doc) text = text.replace(/(?<![\d.,])\d{1,2}\s+(fatura|alışveriş|işlem)(?![\p{L}])(?=.*(?<![\p{L}])toplam\s+\d)/iu, "$1");
+  // "450 verdim 50 indirim yaptılar": ödenen 450'dir, indirim ayrıca yazılmaz
+  if (!doc) text = text.replace(/((?:verdim|ödedim)),?\s+\d[\d.]*(?:,\d+)?\s*(?:lira|tl)?\s+indirim\s+(?:yaptılar|yaptı)(?![\p{L}])/iu, "$1");
+  // "ayşe teyzeye 600 lira borcum vardı verdim": unvan kişi adının ekini bozmasın
+  if (!doc) text = text.replace(/^(\S+)\s+(?:teyzeye|amcaya|ablaya|abiye)\s+(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)?\s+borcum\s+vardı,?\s+(?:bugün\s+|dün\s+)?(?:verdim|ödedim)/iu, (x, ad, v) => ad + (/[aeıioöuü]$/iu.test(ad) ? "ye" : "e") + " " + v + " lira borcumu ödedim");
   // "320 sanmıştım 280 geldi ödedim": yanlış tahmin atılır, gerçek tutar kalır
+  if (!doc && !/ödedim/iu.test(text)) text = text.replace(/\d[\d.]*(?:,\d+)?\s*(?:lira|tl)?\s+sanmıştım,?\s+(?:ama\s+)?(?=\d[\d.]*(?:,\d+)?\s*(?:lira|tl)?\s+(?:geldi|çıktı|tuttu))/iu, "");
   if (!doc && /ödedim/iu.test(text)) text = text.replace(/\d[\d.]*(?:,\d+)?\s*(?:lira|tl)?\s+sanmıştım,?\s+(?:ama\s+)?(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)?\s+(?:geldi|çıktı|tuttu),?\s+/iu, "$1 lira ");
   // "bu ay doğalgaz 950 gelmiş henüz ödemedim": ödenmemiş fatura, fatura kalıbıyla okunur
   if (!doc) text = text.replace(/^(?:bu ay\s+)?(doğalgaz|elektrik|su|internet|telefon)(?:\s+faturası)?\s+(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)?\s+gelmiş,?\s+(?:ama\s+)?(?:henüz|daha)\s+ödemedim\s*$/iu, "$1 faturası $2 lira gelmiş");
