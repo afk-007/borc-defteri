@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701010329 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701010442 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -7801,13 +7801,22 @@ function kartSoz(text) {
   if (/\b(maas\w*|emekli (ayli\w*|maas\w*)|ikramiye\w*|faiz geliri)\b/.test(n) && /\b(yatti|geldi|hesaba gecti)\b/.test(n) && !/\b(odedim|yatirdim|borc\w*)\b/.test(n)) {
     const a = matchAccount(n); if (a && (a.type === "kart" || a.type === "kredi")) { const v = parseAmount(n, a);
       return {reply:"Bu bir gelir; " + kisa(a) + " karta harcama olarak yazmadım. Hesabınıza geldiyse Hesaplar sayfasına o bankanın vadesiz hesabını ekleyin; elinize aldıysanız “" + (v > 0 ? v : 16000) + " lira maaş aldım nakit” deyin.", actions:[]}; } }
-  // başkasının verdiği para gelirdir: "müşteri 3000 ödedi nakit", "annem bana 500 verdi", "oda satışı 2500 nakit"
+  // başkasının verdiği para gelirdir: "müşteri 3000 ödedi nakit", "annem bana 500 verdi", "oda satışı 2500 nakit".
+  // Yalnız paranın bana geçtiği açıksa; yerime ödenen yemek, fatura ya da onun yaptığı alışveriş gelir değildir
   { const kisi = /^(musteri\w*|annem|babam|abim|ablam|kardesim|esim|dayim|amcam|teyzem|halam|dedem|arkadasim|komsu\w*)\b/.test(n) || /\bbana\b/.test(n),
-      aldim = kisi && /\b(verdi|verdiler|odedi|odediler|birakti|biraktilar)\b/.test(n) && !/\b(verdim|odedim|parasini|faturasini|ucretini|yerime|kirayi|market\w*|bakkal\w*|taksi\w*|eczane\w*|fatura\w*|icin odedi|bana borc)\b/.test(n),
-      satis = /\bsatisi\b/.test(n) && !/\b(gider|masraf|odedim|verdim|aldim)\b/.test(n);
-    if ((aldim || satis) && /\b(nakit|elden|kasaya)\b/.test(n)) { const kasa = S.accounts.find(x => x.type === "nakit"), v = kasa ? parseAmount(n, kasa) : 0;
-      if (kasa && v > 0) { const ham = String(text).trim().replace(/[.!]+$/, ""), ad = ham.charAt(0).toLocaleUpperCase("tr") + ham.slice(1);
-        return {reply:"Gelir olarak yazdım: " + money(v) + ", " + kisa(kasa) + ". Yanlışsa “geri al” deyin.", actions:[{op:"add", accountId:kasa.id, kind:"gelir", amount:v, date:iso(today()), desc:ad.slice(0, 60), category:"Gelir"}]}; } } }
+      yerime = /\b(yemegi|hesabi|hesabini|hesabimi|yerime|parasini|faturasini|ucretini)\b/.test(n) && /\bodedi(ler)?\b/.test(n),
+      aldim = kisi && !yerime && (/\b(verdi|verdiler|birakti|biraktilar)\b/.test(n) || /^musteri\w*\b.*\bodedi(ler)?\b/.test(n) || /\bbana\b.*\bodedi\b/.test(n) || /\bborcunu odedi\b/.test(n))
+        && !/\b(verdim|odedim|kirayi|alisveris\w*|pazar\w*|market\w*|bakkal\w*|taksi\w*|eczane\w*|fatura\w*|aldirdi|yapti|icin odedi)\b/.test(n),
+      satis = /\bsatisi\b/.test(n) && !/\b(gider|masraf|odedim|verdim|aldim)\b/.test(n),
+      kasa = S.accounts.find(x => x.type === "nakit"), v = kasa && /\b(nakit|elden|kasaya)\b/.test(n) ? parseAmount(n, kasa) : 0;
+    // "eşim pazar alışverişini nakit ödedi": evin harcamasıdır, o kişiden para gelmemiştir
+    if (kisi && v > 0 && /\b(alisveris|pazar\w*|market\w*)\b/.test(n) && /\b(yapti|aldi|odedi)\b/.test(n) && !/\b(verdi|yerime|bana)\b/.test(n)) { const ham = String(text).trim().replace(/[.!]+$/, "");
+      return {reply:"Ev harcaması olarak yazdım: " + money(v) + ", " + kisa(kasa) + ". Yanlışsa “geri al” deyin.", actions:[{op:"add", accountId:kasa.id, kind:"gider", amount:v, date:iso(today()), desc:(ham.charAt(0).toLocaleUpperCase("tr") + ham.slice(1)).slice(0, 60), category:"Market"}]}; }
+    if (kisi && yerime && !/\b(ben|odedim|verdim)\b/.test(n)) return {reply:"Kasanıza para girmediği için bir şey kaydetmedim. Sizin yerinize ödediyse ve geri vereceksiniz, “Ahmet'e 300 lira borcum var” gibi yazın; harcamanız olarak görmek isterseniz “300 lira yemek nakit” deyin.", actions:[]};
+    if (v > 0 && aldim && /\bborc (verdi|verdiler)\b/.test(n)) { const ilk = String(text).trim().split(/\s+/)[0], p = personFind(ilk), ad = p ? p.name : ilk.charAt(0).toLocaleUpperCase("tr") + ilk.slice(1);
+      return {reply:ad + " size borç verdi: " + money(v) + " kasaya girdi, borcunuz olarak yazdım.", actions:[{op:"person_tx", personName:ad, pkind:"borc_al", accountId:kasa.id, amount:v, date:iso(today())}]}; }
+    if (v > 0 && (aldim || satis)) { const ham = String(text).trim().replace(/[.!]+$/, ""), ad = ham.charAt(0).toLocaleUpperCase("tr") + ham.slice(1);
+      return {reply:"Gelir olarak yazdım: " + money(v) + ", " + kisa(kasa) + ". Yanlışsa “geri al” deyin.", actions:[{op:"add", accountId:kasa.id, kind:"gelir", amount:v, date:iso(today()), desc:ad.slice(0, 60), category:"Gelir"}]}; } }
   // ulaşım / yol bütçesi toplam bütçe sanılmaz
   { const q = s.match(/^(yol|ulasim|benzin|yakit|yemek|giyim|saglik|eglence|egitim|ev|fatura) (?:icin )?butce\w* (\d[\d.,]*)( bin)?(?: lira| tl)? (?:olsun|yap|koy)$/); if (q) { const kat = {yol:"Ulaşım", ulasim:"Ulaşım", benzin:"Akaryakıt", yakit:"Akaryakıt", yemek:"Yeme-içme", giyim:"Giyim", saglik:"Sağlık", eglence:"Eğlence", egitim:"Eğitim", ev:"Ev", fatura:"Fatura"}[q[1]], v = parseTRNumber(q[2]) * (q[3] ? 1000 : 1); if (v > 0) return {reply:kat + " için aylık bütçe " + money(v) + ".", actions:[], applied:[butceKoy(kat, v)]}; } }
   // ay ödemeleri, liste karşılaştırma, hatırlatmaları kapatma, konumu silme
