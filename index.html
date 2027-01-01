@@ -2518,7 +2518,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701010838 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701011024 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4320,10 +4320,11 @@ async function ocrImage(img) {
   ocrKur();
   try {
     const w = await ocrW; await w.setParameters({tessedit_pageseg_mode:"4", preserve_interword_spaces:"0"});
-    const {data} = await w.recognize(await ocrHazirla(img)); let son = {text:data.text || "", conf:+data.confidence || 0};
+    const hazir = await ocrHazirla(img), {data} = await w.recognize(hazir); let son = {text:data.text || "", conf:+data.confidence || 0};
     // toplam doğrulanamadıysa kırpılmış görselle bir kez daha okunur; hâlâ okunmuyorsa fiş yan çekilmiş olabilir
-    const puan = o => (fisToplam(o.text).v ? 1000 : 0) + (docReadable(o.text) ? 200 : 0) + o.conf;
+    const puan = o => { const s = fisToplam(fisDuzelt(o.text)); return (s.v ? 1000 : s.aday.length || s.tek ? 400 : 0) + (docReadable(o.text) ? 200 : 0) + o.conf; };
     const dene = async g => { if (!g) return; const {data:d2} = await w.recognize(g), o = {text:d2.text || "", conf:+d2.confidence || 0}; if (puan(o) > puan(son)) son = o; };
+    if (!fisToplam(fisDuzelt(son.text)).v && hazir instanceof Blob) { const o = await ocrSeyrek(w, hazir); const q = o && fisToplam(fisDuzelt(o.text)); if (q && (q.v || q.aday.length || q.tek) && puan(o) > puan(son)) son = o; }
     if (!fisToplam(son.text).v) await dene(await ocrKagit(img));
     for (const aci of [90, 270]) if (!fisToplam(son.text).v && (son.conf < 55 || !docReadable(son.text))) await dene(await ocrKagit(await ocrDondur(img, aci)));
     // iki ayrı satır aynı toplamı veriyorsa okuma güvenilirdir
@@ -4333,6 +4334,19 @@ async function ocrImage(img) {
   finally { clearTimeout(ocrIdle); ocrIdle = setTimeout(ocrStop, 90000); }
 }
 function ocrStop() { const w = ocrW; ocrW = null; if (w) w.then(x => x.terminate()).catch(() => {}); }
+// tek sütun okuması, etiketle tutar arası geniş boşluk olan satırları (TOPLAM … *220,00) atlayabiliyor.
+// küçültülmüş görselde kelimeler dağınık yazı olarak okunur, satırlar kelimelerin yüksekliğinden yeniden kurulur
+async function ocrSeyrek(w, hazir) {
+  try {
+    const b = await createImageBitmap(hazir), c = document.createElement("canvas"); c.width = 1000; c.height = Math.round(b.height * 1000 / b.width); c.getContext("2d").drawImage(b, 0, 0, c.width, c.height); if (b.close) b.close();
+    const g = await new Promise(r => c.toBlob(r, "image/png")); if (!g) return null;
+    await w.setParameters({tessedit_pageseg_mode:"11"});
+    let data; try { ({data} = await w.recognize(g, {}, {text:true, blocks:true})); } finally { await w.setParameters({tessedit_pageseg_mode:"4"}); }
+    const orta = q => (q.bbox.y0 + q.bbox.y1) / 2, kelime = (data.blocks || []).flatMap(x => x.paragraphs.flatMap(p => p.lines.flatMap(l => l.words))).sort((a, z) => orta(a) - orta(z)), satir = [];
+    for (const q of kelime) { const y = orta(q), h = q.bbox.y1 - q.bbox.y0; let r = satir.find(x => Math.abs(x.y - y) < Math.max(x.h, h) * .6); if (!r) satir.push(r = {y, h, w:[]}); r.w.push(q); r.y = r.w.reduce((t, k) => t + orta(k), 0) / r.w.length; }
+    return {text:satir.sort((a, z) => a.y - z.y).map(r => r.w.sort((a, z) => a.bbox.x0 - z.bbox.x0).map(q => q.text).join(" ")).join("\n"), conf:+data.confidence || 0};
+  } catch (e) { console.warn("seyrek", e); return null; }
+}
 // okunan metin işe yarar mı: tanınan en az 3 genel kelime ve bir sayı
 function docReadable(t) { const sz = docWords(), hit = new Set((String(t).match(/\p{L}{3,}/gu) || []).map(w => norm(w)).filter(w => sz.has(w))); return /\d+[.,]\d{2}/.test(t) && (hit.size >= 3 || /fatura|ceza|vergi|dekont|toplam|[oö]denecek|son [oö]deme|tebli[gğ]|fi[sş] no|kdv|makbuz|[sş]arj|kwh/i.test(t)); }
 async function pdfText(bytes) {
@@ -7110,11 +7124,24 @@ function gunlukKayit(text, n, s, T, soru, W, R) {
   if ((m = text.match(/^\s*\d[\d.,]*\s*(?:lira|tl)\s+(?:\p{L}+\s+){0,2}değil\s+(\d[\d.,]*\s*(?:lira|tl)\s+.+)$/iu))) return {devam:m[1]};
   // "dolar aldım 100 tane 43 liradan": adet × birim
   if (!soru && !/sto[kg]|teklif|taksit/.test(n) && (m = s.match(/(\d+) (?:tane|adet) (\d[\d.,]*) (?:lira|tl)(?:dan|den)\b/))) { const top = r2(+m[1] * say(m[2])); if (a && /aldim|aldik/.test(n)) { const kind = {kart:"harcama", kmh:"cekim", nakit:"gider"}[a.type], ad = baslik(text.trim().split(/\s+/)[0]) + " (" + m[1] + " × " + m[2] + ")"; if (kind) return R(m[1] + " × " + m[2] + " = " + money(top) + " yazdım, " + kisa(a) + ".", [{op:"add", accountId:a.id, kind, amount:top, date:parseDate(n), installments:1, desc:ad, category:catFor(" " + n + " ")}]); } }
-  // karttan para çekmek nakit avanstır
-  if (!soru && a && a.type === "kart" && (m = s.match(/(\d[\d.,]*)( bin)? ?(?:lira|tl)? cektim$/)) && !/taksit/.test(n)) return R(kisa(a) + " kartından " + money(say(m[1], m[2])) + " nakit avans yazdım. Banka kartıyla kendi paranızı çektiyseniz “geri al” deyin.", [{op:"add", accountId:a.id, kind:"nakit", amount:say(m[1], m[2]), date:parseDate(n), installments:1, desc:"Nakit avans", category:""}]);
+  // kart geçmediyse para nakitten çıkmıştır
+  { const q = String(text).match(/(\d[\d.]*(?:,\d+)?).*?(?:geçmedi|çekmedi)(?![\p{L}]).*?(?<![\p{L}])(?:nakit|elden)(?![\p{L}]).*?(verdim|ödedim)/iu); if (q && /\bkart/.test(n)) return {devam:q[1] + " lira nakit " + q[2]}; }
+  // cümle içindeki pay, küsurat ve para üstü, kayıt kurallarından önce tek tutara indirilir
+  { const yaz = v => String(r2(v)).replace(".", ","), t = String(text); let q;
+    if (/\d\s+buçuk\s+(?:lira|tl)(?![\p{L}])/iu.test(t)) return {devam:t.replace(/(\d+)\s+buçuk(?=\s+(?:lira|tl))/giu, "$1,50")};
+    if ((q = t.match(/(\d[\d.]*(?:,\d+)?)(?:\s*(?:lira|tl))?\s+tuttu,?\s+yar[ıi]s[ıi]n[ıi]\s+(?:da\s+)?ben\s+(verdim|ödedim)/iu)) && say(q[1]) > 0) return {devam:t.replace(q[0], yaz(say(q[1]) / 2) + " lira " + q[2])};
+    if ((q = t.match(/(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)(?:l[ıi]k)(.*?(?:yapt[ıi]m|ald[ıi]m))[,.]?\s+(\d[\d.]*(?:,\d+)?)\s*(?:lira|tl)?(?:s[ıi]n[ıi]|y[ıi])?\s+geri\s+(?:verdiler|verdi|ald[ıi]m)/iu)) && say(q[1]) > say(q[3]) && say(q[3]) > 0) return {devam:t.replace(q[0], yaz(say(q[1]) - say(q[3])) + " liralık" + q[2])}; }
+  // karttan para çekmek nakit avanstır ("garantiden 200 çektim bankamatikten")
+  if (!soru && a && a.type === "kart" && (m = s.match(/(\d[\d.,]*)( bin)?( ?(?:lira|tl))? (?:(?:bankamatik|atm)\w* (?:den )?)?cektim(?: (?:bankamatik|atm)\w*(?: den)?)?$/)) && (m[3] || /\b(bankamatik\w*|atm\w*)\b/.test(n)) && !/taksit/.test(n)) return R(kisa(a) + " kartından " + money(say(m[1], m[2])) + " nakit avans yazdım. Banka kartıyla kendi paranızı çektiyseniz “geri al” deyin.", [{op:"add", accountId:a.id, kind:"nakit", amount:say(m[1], m[2]), date:parseDate(n), installments:1, desc:"Nakit avans", category:""}]);
+  // verilip aynı cümlede geri alınan borç: tek tarafı yazılırsa bakiye yanlış kalır
+  if (!soru && /\bborc (verdim|aldim)\b.*\bgeri (aldim|verdi|odedi|verdim|odedim)\b/.test(n)) return R("Borcu verip geri aldığınızı anladım; net borç kalmadığı için kayıt açmadım. İkisi de geçmişte görünsün isterseniz ayrı ayrı söyleyin.");
+  // "450 tuttu, 50 lira puan kullandım": karttan çekilen ve puanla ödenen ayrı yazılır
+  if (!soru && a && a.type === "kart" && (m = s.match(/(\d[\d.,]*)( bin)?(?: lira| tl)? (?:tuttu|oldu|geldi)\b.*?(\d[\d.,]*)(?: lira| tl)?(?:l[iu]k)? puan\w* (?:kullandim|harcadim|ile odedim)/))) { const top = say(m[1], m[2]), p = say(m[3]); if (top > p && p > 0) { const yer = /market/.test(n) ? "Market" : "Alışveriş"; return R(kisa(a) + ": " + money(r2(top - p)) + " karttan, " + money(p) + " puandan yazdım.", [{op:"add", accountId:a.id, kind:"harcama", amount:r2(top - p), date:parseDate(n), installments:1, desc:yer, category:catFor(" " + n + " ")}, {op:"add", accountId:a.id, kind:"puan_kullan", amount:p, date:parseDate(n), installments:1, desc:yer + " (puan)", category:""}]); } }
   // kişiler
   const kisi = w => { const k = ekKisi(w); return k ? {p:k.p, ad:k.p ? k.p.name : ekAd(text, k.ad)} : null; };
-  if ((m = n.match(/^(\S+) (?:bana )?borcunun yarisini (?:odedi|verdi|gonderdi)$/))) { const k = kisi(m[1]); if (k && k.p && zNet(k.p).net > .5) { const v = r2(zNet(k.p).net / 2); return R(k.ad + " borcunun yarısını ödedi: " + money(v) + ".", [{op:"person_tx", personName:k.ad, pkind:"tahsil", accountId:null, amount:v, date:bugun}]); } if (k) return R("Kayıtlarda " + k.ad + " size borçlu görünmüyor, bir şey yazmadım."); }
+  // "mehmet 1000 lira borcunun yarısını getirdi": söylenen borcun payı yazılır, tamamı değil
+  if (!soru && (m = s.match(/^(\S+) (\d[\d.,]*)( bin)?(?: lira| tl)?(?:l[iu]k)? borcunun (yarisini|ceyregini) (?:odedi|verdi|getirdi|gonderdi|yatirdi)$/))) { const k = kisi(m[1]), v = r2(say(m[2], m[3]) / (m[4] === "yarisini" ? 2 : 4)); if (k && v > 0) return R(k.ad + " borcundan " + money(v) + " aldığınızı yazdım.", [{op:"person_tx", personName:k.ad, pkind:"tahsil", accountId:null, amount:v, date:bugun}]); }
+  if ((m = n.match(/^(\S+) (?:bana )?borcunun yarisini (?:odedi|verdi|gonderdi|getirdi|yatirdi)$/))) { const k = kisi(m[1]); if (k && k.p && zNet(k.p).net > .5) { const v = r2(zNet(k.p).net / 2); return R(k.ad + " borcunun yarısını ödedi: " + money(v) + ".", [{op:"person_tx", personName:k.ad, pkind:"tahsil", accountId:null, amount:v, date:bugun}]); } if (k) return R("Kayıtlarda " + k.ad + " size borçlu görünmüyor, bir şey yazmadım."); }
   if (!soru && (m = s.match(/^(\S+?)(?:e|a|ye|ya) (\d[\d.,]*)( bin)? ?(?:lira|tl)? borc verdim (.*(?:odeyecek|verecek|geri\w*))$/))) { const k = kisi(m[1]), v = say(m[2], m[3]), d = gunBul(norm(text)) || {date:(() => { const g = m[4].match(/ayin (\d{1,2})/); if (!g) return ""; let x = dateInMonth(T.getFullYear(), T.getMonth(), +g[1]); if (x < T) x = dateInMonth(T.getFullYear(), T.getMonth() + 1, +g[1]); return iso(x); })()}; if (k && v > 0 && d.date) return R(k.ad + " için " + money(v) + " borç yazdım; " + fmtDY(parseISO(d.date)) + " günü hatırlatacağım.", [{op:"person_tx", personName:k.ad, pkind:"borc_ver", accountId:null, amount:v, date:bugun, due:d.date}]); }
   if (!soru && !a && (m = s.match(/^(\S+) (?:bana )?(\d[\d.,]*)( bin)? ?(?:lira|tl) (?:gonderdi|yolladi|atti|harclik verdi|verdi)$/) || s.match(/^(\S+) bana (\d[\d.,]*)( bin)? ?(?:lira|tl)? ?(?:harclik )?(?:gonderdi|yolladi|verdi)$/))) { const k = kisi(m[1]), v = say(m[2], m[3]); if (k && v > 0) { const borclu = k.p && zNet(k.p).net > .5; return R(k.ad + ": " + money(v) + (borclu ? " borcundan düştüm." : " aldınız, yazdım.") + " Bir hesaba girdiyse hesabı da söyleyin.", [{op:"person_tx", personName:k.ad, pkind:borclu ? "tahsil" : "al", accountId:null, amount:v, date:bugun}]); } }
   if ((m = n.match(/^(\S+?)(?:le|la|yle|yla) (?:olan )?hesab\w*( ne| nedir| nasil| durumu)?( ne)?$/))) { const k = kisi(m[1]); if (k && k.p) { const x = zNet(k.p).net; return R(x > .5 ? k.ad + " size " + money(x) + " borçlu." : x < -.5 ? "Siz " + k.ad + " adlı kişiye " + money(-x) + " borçlusunuz." : k.ad + " ile borç alacak görünmüyor."); } if (k) return R(k.ad + " için kayıt yok."); }
@@ -7415,13 +7442,14 @@ function fisNotla(metin, not) {
   let v = 0; for (const l of duz.split("\n")) { if (/kdv|ara toplam|indirim|para ustu|puan|limit|bakiye/.test(l) || !/\b(genel toplam|toplam|satis tutari|tutar|odenecek)\b/.test(l)) continue; const m = [...l.matchAll(new RegExp(blgSayi, "g"))].pop(); if (m) v = r2(parseTRNumber(m[1])); }
   if (!(v > 0)) { const tum = [...duz.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})(?![\d.,])/g)].map(m => parseTRNumber(m[1])).filter(x => x > 0 && x < 1e6); const enb = tum.length ? Math.max(...tum) : 0; v = enb && (tum.filter(x => x === enb).length > 1 || new Set(tum).size === 1) ? r2(enb) : 0; }
   const nv = plainT(not).replace(h.no || "-", " ").match(/(?<![\d.,])(\d{1,6}(?:,\d{1,2})?) ?(?:lira|tl)\b/); if (nv) v = r2(parseTRNumber(nv[1]));
+  let zayif = false; if (!(v > 0) && /\b(toplam|topkdv|fis ?no)\b/.test(duz)) { const s = fisToplam(metin); v = s.v || s.aday[0] || s.tek || 0; zayif = v > 0; }
   if (!(v > 0)) return {reply:"Fotoğraftaki tutarı okuyamadım, kaydetmedim. " + (h.a ? "“" + kisa(h.a) + "” için tutarı yazın: ör. “" + (h.no || kisa(h.a)) + " karttan 250 lira market”." : "Tutarı ve hesabı yazın."), actions:[]};
-  const tarih = blgTarih((duz.match(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/) || [""])[0]) || iso(today());
+  const okunan = blgTarih((duz.match(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/) || [""])[0]), tarih = okunan || iso(today());
   const ilk = String(metin).split("\n").map(x => x.replace(/[^\p{L}\d .&-]/gu, " ").replace(/\s+/g, " ").trim()).find(x => /\p{L}{3,}/u.test(x) && !/fis|tarih|saat|hosgeld|slib|\bslip\b|\bpos\b|satis|banka|onay/i.test(plainBelge(x))) || "Fiş", yer = baslik(ilk.slice(0, 30).toLocaleLowerCase("tr"));
-  const kalem = a => ({op:"add", accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "kmh" ? "cekim" : "gider", amount:v, date:tarih, installments:1, desc:yer, category:catFor(" " + plainT(duz.replace(/\n/g, " ")) + " ") || "Market"}), ozet = yer + ", " + money(v) + ", " + fmtDY(parseISO(tarih));
-  if (!h.a) return {reply:"Fişi okudum: " + ozet + ". " + (h.no ? h.no + " ile biten bir kart kayıtlı değil. Hangi hesabınız? (Kartın son dört hanesini Kartlar sayfasında yazarsanız sormam.)" : "Hangi hesaptan ödediniz?"), actions:[], choices:S.accounts.filter(a => a.type !== "kredi").slice(0, 4).map(a => ({label:kisa(a), actions:[kalem(a)], remember:""}))};
+  const kalem = a => ({op:"add", accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "kmh" ? "cekim" : "gider", amount:v, date:tarih, installments:1, desc:yer, category:catFor(" " + plainT(duz.replace(/\n/g, " ")) + " ") || "Market"}), ozet = yer + ", " + money(v) + ", " + fmtDY(parseISO(tarih)) + (okunan ? "" : " (tarihi okuyamadım, bugün yazıldı)");
+  if (!h.a) return {zayif, reply:"Fişi okudum: " + ozet + ". " + (h.no ? h.no + " ile biten bir kart kayıtlı değil. Hangi hesabınız? (Kartın son dört hanesini Kartlar sayfasında yazarsanız sormam.)" : "Hangi hesaptan ödediniz?"), actions:[], choices:S.accounts.filter(a => a.type !== "kredi").slice(0, 4).map(a => ({label:kisa(a), actions:[kalem(a)], remember:""}))};
   if (S.tx.some(t => t.accountId === h.a.id && Math.abs(t.amount - v) < .01 && t.date === tarih)) return {reply:"Bu fiş zaten kayıtlı görünüyor: " + ozet + ". İkinci kez yazmadım.", actions:[]};
-  return {reply:"Fişten yazdım: " + ozet + ", " + kisa(h.a) + ". Tutarı fişle karşılaştırın; yanlışsa “geri al” deyin.", actions:[kalem(h.a)]};
+  return {zayif, reply:"Fişten yazdım: " + ozet + ", " + kisa(h.a) + ". Tutarı fişle karşılaştırın; yanlışsa “geri al” deyin.", actions:[kalem(h.a)]};
 }
 // yıldızlar okunamazsa: "kart" satırındaki dört hane kayıtlı kartlarla karşılaştırılır
 function fisKartNo(metin) {
@@ -7477,7 +7505,9 @@ function fisToplam(metin) {
   const k = fisKalem(metin, 0); if (k.items.length) kaynak.kalem.push(k.sum);
   const oy = new Map(); for (const l of Object.values(kaynak)) for (const v of new Set(l)) oy.set(v, (oy.get(v) || 0) + 1);
   const sira = [...oy].sort((a, b) => b[1] - a[1]);
-  if (!sira.length) return {v:0, aday:[]};
+  // doğrulanamayan tek aday: yazılmaz, sorulur. Etiketi okunamayan ama iki kez geçen tutar da aday olur
+  const tekrar = () => { const say = new Map(); for (const l of String(metin || "").split("\n")) { const n = plainBelge(l); if (/kdv|indirim|puan|limit|bakiye|para ustu/.test(n)) continue; for (const x of n.match(/(?<![\d.,])\d{1,6}[.,]\d{2}(?![\d.,])/g) || []) { const v = r2(parseTRNumber(x)); if (v > 0) say.set(v, (say.get(v) || 0) + 1); } } const c = [...say].filter(x => x[1] > 1).sort((a, b) => b[1] - a[1])[0]; return c ? c[0] : 0; };
+  if (!sira.length) return {v:0, aday:[], tek:tekrar()};
   if (sira[0][1] > 1 && !(sira[1] && sira[1][1] === sira[0][1])) return {v:sira[0][0], aday:[]};
   // satırlar çelişiyorsa: KDV tutarıyla tam uyuşan rakam, yoksa fişte açık farkla daha çok geçen rakam
   { const duz = String(metin || "").split("\n").map(x => plainBelge(x).replace(/(\d)\s?,\s?(\d\d)(?!\d)/g, "$1,$2")), say = v => (duz.join("\n").match(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,6})[.,]\d{2}(?![\d.,])/g) || []).filter(x => r2(parseTRNumber(x)) === v).length;
@@ -7486,11 +7516,16 @@ function fisToplam(metin) {
     const c = hepsi.map(v => [v, say(v)]).sort((a, b) => b[1] - a[1]); if (c[0][1] >= 3 && (!c[1] || c[0][1] >= c[1][1] + 2)) return {v:c[0][0], aday:[]}; }
   // uyuşan iki kaynak yok: ürün toplamı tek başına eksik olabilir, ötekiler çelişiyorsa sorulur
   const aday = [...new Set([...kaynak.toplam.slice(-1), ...kaynak.odeme.slice(-1), ...kaynak.tutar.slice(-1)])];
-  return aday.length > 1 ? {v:0, aday} : {v:0, aday:[]};
+  const sik = tekrar();
+  return aday.length > 1 ? {v:0, aday} : {v:0, aday:[], tek:sik || aday[0] || 0};
 }
 // tutarın önündeki "*" rakam okunabilir: "*414,00" → "4414,00". Aynı fişte ilk hanesi dışında eşi olan tutar şüphelidir
 function fisYildiz(metin, v) {
   const kes = x => x.toFixed(2).slice(1), k = kes(v); if (!/^[1-9]/.test(k) || k.length < 5) return 0;
+  // "*58,00" → "158,00": KDV tutarı baştaki rakam atılınca uyuyor, atılmadan uymuyorsa
+  const kl = String(metin).split("\n").map(x => plainBelge(x)).find(l => /top ?k ?d ?v|^\W*kdv/.test(l)), km = kl && [...kl.matchAll(/(\d{1,6}[.,]\d{2})(?!\d)/g)].pop(), kdv = km ? r2(parseTRNumber(km[1])) : 0;
+  const uyar = t => t > kdv && [1, 8, 10, 18, 20].some(o => Math.abs(t * o / (100 + o) - kdv) < .006);
+  if (kdv && /^[14]/.test(v.toFixed(2)) && +k >= 10 && uyar(+k) && !uyar(v)) return +k;
   const hepsi = (String(metin).match(/(?<![\d.,])\d{1,6}[.,]\d{2}(?![\d.,])/g) || []).map(x => r2(parseTRNumber(x)));
   return hepsi.some(w => w !== v && (w === +k || (w >= 100 && kes(w) === k))) ? +k : 0;
 }
@@ -7597,7 +7632,8 @@ function fisOgren(x, a) {
 }
 async function fisKalemEkle(r, metin, not, foto) {
   const duz = plainBelge(String(metin || "").replace(/\n/g, " "));
-  if (!r || !/\b(toplam|topkdv|fis ?no|z no|pos no|isyeri no)\b/.test(duz) || /ekstre|hesap ozeti|fatura no|dekont|son odeme|teblig/.test(duz)) return r;
+  // fotoğrafta "TOPLAM" ya da "FİŞ NO" okunamasa da fiş izi varsa tutar yine denetlenir
+  if (!r || !(/\b(toplam|topkdv|fis ?no|z no|pos no|isyeri no)\b/.test(duz) || foto && /\b(top|kdv|aratoplam|kredi|nakit)\b/.test(duz)) || /ekstre|hesap ozeti|fatura no|dekont|son odeme|teblig/.test(duz)) return r;
   const ekler = [...(r.actions || []), ...(r.choices || []).flatMap(c => c.actions || [])].filter(a => a && a.op === "add");
   // iptal ya da onaylanmamış işlem slibi harcama değildir
   if (ekler.length && String(metin || "").split("\n").some(l => /^\W*((satis|islem) )?iptal( (satis|islemi?|edildi))?\W*$|islem (onaylanmadi|reddedildi|basarisiz)|\breddedildi\b|onaylanmamis/.test(plainBelge(l).trim()))) return {reply:"Bu slip iptal edilmiş ya da onaylanmamış bir işlemi gösteriyor; harcama yazmadım.", actions:[]};
@@ -7633,7 +7669,7 @@ async function fisKalemEkle(r, metin, not, foto) {
     } catch (e) { console.warn("kalem", e); }
   }
   const sor = async x => {
-    const tek = foto && !notTutari && (x.actions || []).find(a => a && a.op === "add"); if (!tek) return x;
+    const tek = (foto || r.zayif) && !notTutari && (x.actions || []).find(a => a && a.op === "add"); if (!tek) return x;
     const s = fisToplam(metin), y = fisYildiz(metin, tek.amount); if (!y && s.v && Math.abs(s.v - tek.amount) < .01) return x;
     const aday = [...new Set([...(y ? [y] : []), tek.amount, ...s.aday])].slice(0, 3), g = await yzToplam(metin, aday);
     if (g) return {...x, reply:x.reply.split(money(tek.amount)).join(money(g)) + " Toplamı yapay zekâ ile doğruladım.", actions:x.actions.map(a => a === tek ? {...a, amount:g} : a)};
@@ -7648,13 +7684,13 @@ async function fisKalemEkle(r, metin, not, foto) {
 function fisOku(metin) {
   const n = String(metin || "").split("\n").map(x => plainBelge(x)).join("\n"), tek = n.replace(/\n/g, " ");
   if (!/\b(fis no|fis\s*no|z no|kdv|topkdv|nakit|kredi karti|pos|satis)\b/.test(tek) || !/\b(toplam|genel toplam|odenecek)\b/.test(tek) || /fatura no|son odeme|vergi dairesi.*tahakkuk|teblig/.test(tek)) return null;
-  const satir = n.split("\n").filter(x => /\b(genel toplam|toplam|odenecek( tutar)?)\b/.test(x) && !/kdv|ara toplam|indirim/.test(x)), son = satir[satir.length - 1] || "", m = [...son.matchAll(new RegExp(blgSayi, "g"))].pop(), v = m ? r2(parseTRNumber(m[1])) : blgTutar(n, ["genel toplam", "odenecek tutar", "toplam"]); if (!(v > 0)) return null;
-  const tarih = blgTarih((n.match(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/) || [""])[0]) || iso(today()), ilk = String(metin).split("\n").map(x => x.trim()).find(x => /\p{L}{3,}/u.test(x) && !/fis|tarih|saat/i.test(x)) || "Fiş", yer = baslik(ilk.replace(/\s+(?:A\.?\s?[ŞS]\.?|LTD\.?\s?[ŞS]T[İI]\.?|T[İI]C\.?|SAN\.?)(?=\s|$)/giu, " ").replace(/[^\p{L}\d .&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40).toLocaleLowerCase("tr"));
+  const satir = n.split("\n").filter(x => /\b(genel toplam|toplam|odenecek( tutar)?)\b/.test(x) && !/kdv|ara toplam|indirim/.test(x)), son = satir[satir.length - 1] || "", m = [...son.matchAll(new RegExp(blgSayi, "g"))].pop(); let v = m ? r2(parseTRNumber(m[1])) : blgTutar(n, ["genel toplam", "odenecek tutar", "toplam"]), zayif = false; if (!(v > 0)) { const s = fisToplam(metin); v = s.v || s.aday[0] || s.tek || 0; if (!(v > 0)) return null; zayif = true; }
+  const okunan = blgTarih((n.match(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/) || [""])[0]), tarih = okunan || iso(today()), ilk = String(metin).split("\n").map(x => x.trim()).find(x => /\p{L}{3,}/u.test(x) && !/fis|tarih|saat/i.test(x)) || "Fiş", yer = baslik(ilk.replace(/\s+(?:A\.?\s?[ŞS]\.?|LTD\.?\s?[ŞS]T[İI]\.?|T[İI]C\.?|SAN\.?)(?=\s|$)/giu, " ").replace(/[^\p{L}\d .&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40).toLocaleLowerCase("tr"));
   const son4 = (n.match(/\*{2,}\s?(\d{4})/) || [])[1] || fisKartNo(metin), acc = (son4 && S.accounts.find(a => a.last4 === son4 || (a.cards || []).includes(son4))) || (/\bnakit\b/.test(tek) && !son4 ? S.accounts.find(a => a.type === "nakit") : null);
-  const kalem = a => ({op:"add", accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "kmh" ? "cekim" : "gider", amount:v, date:tarih, installments:1, desc:yer, category:catFor(" " + plainT(yer) + " ") || "Market"}), ozet = yer + ", " + money(v) + ", " + fmtDY(parseISO(tarih));
+  const kalem = a => ({op:"add", accountId:a.id, kind:a.type === "kart" ? "harcama" : a.type === "kmh" ? "cekim" : "gider", amount:v, date:tarih, installments:1, desc:yer, category:catFor(" " + plainT(yer) + " ") || "Market"}), ozet = yer + ", " + money(v) + ", " + fmtDY(parseISO(tarih)) + (okunan ? "" : " (tarihi okuyamadım, bugün yazıldı)");
   if (acc && S.tx.some(t => t.accountId === acc.id && Math.abs(t.amount - v) < .01 && t.date === tarih)) return {reply:"Bu fiş zaten kayıtlı görünüyor: " + ozet + ". İkinci kez yazmadım.", actions:[]};
-  if (acc) return {reply:"Fişten yazdım: " + ozet + ", " + kisa(acc) + ". Yanlışsa “geri al” deyin.", actions:[kalem(acc)]};
-  return {reply:"Fişi okudum: " + ozet + ". Hangi hesaptan ödediniz?", actions:[], choices:S.accounts.filter(a => a.type !== "kredi").slice(0, 4).map(a => ({label:kisa(a), actions:[kalem(a)], remember:""}))};
+  if (acc) return {zayif, reply:"Fişten yazdım: " + ozet + ", " + kisa(acc) + ". Yanlışsa “geri al” deyin.", actions:[kalem(acc)]};
+  return {zayif, reply:"Fişi okudum: " + ozet + ". Hangi hesaptan ödediniz?", actions:[], choices:S.accounts.filter(a => a.type !== "kredi").slice(0, 4).map(a => ({label:kisa(a), actions:[kalem(a)], remember:""}))};
 }
 // "saat 14 30 ile 17 45 arası kaç saat": hiçbir şey yazmaz
 function saatArasi(t) { const m = plainBelge(t).match(/(?<!\d)([01]?\d|2[0-3])(?:[.: ]([0-5]\d))?(?:['’]?\p{L}{0,3})? (?:ile|den|dan|ten|tan) (?:saat )?([01]?\d|2[0-3])(?:[.: ]([0-5]\d))?(?:['’]?\p{L}{0,3})? (?:arasi|arasinda|e kadar|a kadar|ye kadar|ya kadar)? ?kac (saat|dakika)/u); if (!m || !/saat|\d[.: ]\d\d/.test(plainBelge(t))) return null; let d = (+m[3] * 60 + +(m[4] || 0)) - (+m[1] * 60 + +(m[2] || 0)); if (d < 0) d += 1440; const a = Math.floor(d / 60), b = d % 60; return {reply:(m[5] === "dakika" ? d + " dakika" : [a ? a + " saat" : "", b ? b + " dakika" : ""].filter(Boolean).join(" ") || "0 dakika") + ".", actions:[]}; }
@@ -7933,7 +7969,7 @@ function kartSoz(text) {
     if (kasa && q) { const v = say(q[1], q[2]); if (v >= 0) return R("Kasayı " + money(v) + " olarak eşitledim.", [{op:"reconcile", accountId:kasa.id, balance:v}]); } }
   // eksik yatırılan kira tam ödenmiş sayılmaz
   if (/\bkira\w*/.test(n) && /\b(eksik|kismi|kismen|bir kismi\w*|yarim|yarisini)\b/.test(n) && /(yatir|ode|gel|gonder|verdi)\w*/.test(n)) {
-    const r = (S.recurring || []).find(x => /kira/.test(norm(x.name))), q = s.match(/(\d[\d.,]*)( bin)?/), v = q ? say(q[1], q[2]) : 0;
+    const r = (S.recurring || []).find(x => /kira/.test(norm(x.name))), q = s.match(/(\d[\d.,]*)( bin)?/), v0 = q ? say(q[1], q[2]) : 0, eksikTutar = /\d(?: bin)?(?: lira| tl)? eksik\b/.test(s), v = eksikTutar && r && v0 > 0 && v0 < r.amount ? r2(r.amount - v0) : eksikTutar && !r ? 0 : v0;
     return R((r && v > 0 && v < r.amount ? "Kiradan " + money(v) + " gelmiş, " + money(r.amount - v) + " eksik. " : "Kira eksik yatmış. ") + "Kirayı “geldi” diye işaretlemedim. Gelen parayı yazmak için hesabını söyleyin: “kasaya " + (v > 0 ? v : 12000) + " lira kira girdi”.", []);
   }
   // "Ahmet 750'yi geri yolladı": kayıtlı kişiden geri gelen para
@@ -9352,6 +9388,8 @@ function localEdit(text) {
     const m = s.match(/^(.*?)(?:'|’)?(?:dan|den|tan|ten)\b(.*)$/);
     if (m) {
       const from = matchAccount(m[1]), to = matchAccount(m[2]);
+      // "kartın borcundan 3 bin ödedim nakit": borcu söylenen hesaba ödenir, paranın çıktığı yer öteki
+      if (from && to && from.id !== to.id && /borc(u|um)?n?$/.test(m[1].trim()) && to.type !== "kredi" && (from.type === "kart" || from.type === "kmh")) { const v = parseAmount(s, null); if (v > 0) return {reply:`${accName(to)} → ${accName(from)} ödemesi kaydedildi.`, actions:[{op:"transfer", fromAccountId:to.id, toAccountId:from.id, amount:v, date:parseDate(s)}]}; }
       if (from && to && from.id !== to.id && from.type !== "kredi") {
         let amount = parseAmount(s, null);
         if (!(amount > 0) && to.type === "kart") amount = cardCalc(to, T).stmt;
