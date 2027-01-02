@@ -1036,6 +1036,7 @@ function elecCalc(e) {
   const raw = cons * price, etv = raw * 0.05, kdv = (raw + etv) * 0.20, total = +e.total > 0 ? +e.total : raw + etv + kdv, ready = total > 0;
   return {cons, price, zes, raw, etv, kdv, total, ready, tenant:ready ? total - zes : 0};
 }
+const otelDonem = p => /^\d{4}-\d{2}$/.test(p.forPeriod || "") ? p.forPeriod : p.recurringId && p.period ? p.period : ym(addMonths(parseISO(String(p.date).slice(0, 7) + "-01"), 1));
 function hotelCalc() {
   const H = S.hotel, months = {};
   const m = k => months[k] || (months[k] = {period:k, elec:0, charges:0, items:[], total:0, paid:0, remaining:0, e:null});
@@ -1043,16 +1044,21 @@ function hotelCalc() {
   for (const ch of H.charges || []) { const x = m(ch.period); x.charges += +ch.amount || 0; x.items.push(ch); x.total += +ch.amount || 0; }
   const monthEnd = new Date(today().getFullYear(), today().getMonth() + 1, 0);
   for (const r of S.recurring || []) if (r.hotelLedger && r.kind === "gelir") for (const o of recOcc(r, new Date(2000, 0, 1), monthEnd)) {
+    if (r.ledgerFrom && o.period < r.ledgerFrom) continue;
     const x = m(o.period), amt = recAmount(r, o.period); x.charges += amt; x.items.push({kind:"Kira", desc:r.name, amount:amt}); x.total += amt;
   }
   for (const b of S.bills || []) if (b.recharge) { const x = m(b.period || b.due.slice(0, 7)); x.charges += +b.amount || 0; x.items.push({kind:"Fatura", desc:b.name, amount:b.amount}); x.total += +b.amount || 0; }
-  let inc = 0, ref = 0, free = 0; const forP = {};
-  for (const p of H.payments || []) { if (p.type === "refund") { ref += +p.amount; free -= +p.amount; } else { inc += +p.amount; if (/^\d{4}-\d{2}$/.test(p.forPeriod || "")) forP[p.forPeriod] = (forP[p.forPeriod] || 0) + +p.amount; else free += +p.amount; } }
+  // otelden gelen para, geldiği ayın bir sonraki ayından düşülür; o ayın borcunu aşan kısım en eski borca geçer.
+  // henüz gelmemiş aya yazılan para o ay gelene kadar ayrı tutulur. İade, yazıldığı ayın parasını azaltır.
+  let inc = 0, ref = 0, debt = 0; const forP = {};
+  for (const p of H.payments || []) { const k = otelDonem(p), v = +p.amount || 0; if (p.type === "refund") { ref += v; forP[k] = (forP[k] || 0) - v; } else { inc += v; forP[k] = (forP[k] || 0) + v; } }
   const net = inc - ref, asc = Object.keys(months).sort();
-  // "şu ayın kirasından düş" denen tahsilat önce o ayın borcuna işlenir; fazlası genel havuza geçer, henüz oluşmamış aya yazılan ise o ay gelene kadar ayrı tutulur
-  let pool = Math.max(0, free), debt = 0, reserved = 0;
-  for (const k of Object.keys(forP)) if (!months[k]) reserved += forP[k];
-  for (const k of asc) { const x = months[k], pre = Math.min(forP[k] || 0, Math.max(0, x.total)); pool += (forP[k] || 0) - pre; x.paid = pre; x.pre = pre; }
+  let reserved = 0, pool = net;
+  for (const k of asc) { const x = months[k]; x.pre = x.paid = Math.min(Math.max(0, forP[k] || 0), Math.max(0, x.total)); pool -= x.paid; }
+  for (const k of Object.keys(forP)) if (!months[k] && k > ym(today())) { reserved += Math.max(0, forP[k]); pool -= Math.max(0, forP[k]); }
+  // iadeler ayrılanlardan fazlaysa fark, ayrılmış paradan sondan başa geri alınır: dağıtılan toplam her zaman net tahsilata eşittir
+  if (pool < 0) { const q = Math.min(reserved, -pool); reserved -= q; pool += q; for (const k of asc.slice().reverse()) { if (pool >= 0) break; const g = Math.min(months[k].paid, -pool); months[k].paid -= g; months[k].pre -= g; pool += g; } }
+  pool = Math.max(0, pool);
   for (const k of asc) { const x = months[k], pay = Math.min(pool, Math.max(0, x.total - x.paid)); debt += x.total; x.paid += pay; x.remaining = x.total - x.paid; pool -= pay; }
   return {months:asc.map(k => months[k]), debt, inc, ref, net, balance:debt - net, advance:pool + reserved};
 }
@@ -2519,7 +2525,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701021040 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701021157 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4324,10 +4330,10 @@ async function ocrImage(img) {
     const hazir = await ocrHazirla(img), duz = await ocrGolge(hazir), {data} = await w.recognize(duz || hazir); let son = {text:data.text || "", conf:+data.confidence || 0};
     // toplam doğrulanamadıysa kırpılmış görselle bir kez daha okunur; hâlâ okunmuyorsa fiş yan çekilmiş olabilir
     // tek geçiş yetmiyor: aynı fotoğraf farklı boyutta okununca başka satırlar çıkıyor; en çok şey okunan geçiş alınır
-    const sozluk = docWords(), puan = o => { const t = fisToplam(fisDuzelt(o.text)); return (t.v ? 1000 : t.aday.length || t.tek ? 400 : 0) + 15 * Math.min(20, new Set((o.text.match(/\p{L}{3,}/gu) || []).map(k => norm(k)).filter(k => sozluk.has(k))).size) + o.conf; };
+    const sozluk = docWords(), puan = o => { const t = fisToplam(fisDuzelt(o.text)); return (ckTamam(o.text) ? 2000 : t.v ? 1000 : t.aday.length || t.tek ? 400 : 0) + 15 * Math.min(20, new Set((o.text.match(/\p{L}{3,}/gu) || []).map(k => norm(k)).filter(k => sozluk.has(k))).size) + o.conf; };
     const metinler = [son.text], dene = async g => { if (!g) return; const {data:d2} = await w.recognize(g), o = {text:d2.text || "", conf:+d2.confidence || 0}; metinler.push(o.text); if (puan(o) > puan(son)) son = o; };
-    const bitti = () => !!fisToplam(fisDuzelt(son.text)).v, t0 = Date.now(), vakit = () => Date.now() - t0 < 25000; // toplam süre sınırı 45 sn
-    const belge = () => son.conf >= 80 && docReadable(son.text) && !/\b(toplam|topkdv|fis ?no)\b/.test(plainBelge(son.text.replace(/\n/g, " "))); // temiz okunan fatura/dekont
+    const ckTamam = x => ((ckFatura(x) || {}).actions || []).length > 0, bitti = () => !!fisToplam(fisDuzelt(son.text)).v || ckTamam(son.text), t0 = Date.now(), vakit = () => Date.now() - t0 < 25000; // toplam süre sınırı 45 sn
+    const belge = () => { if (!(son.conf >= 80 && docReadable(son.text))) return false; const d = plainBelge(son.text.replace(/\n/g, " ")); return !/\b(toplam|topkdv|fis ?no)\b/.test(d); }; // temiz okunan fatura/dekont
     if (!bitti() && !belge() && duz) await dene(hazir);
     if (!bitti() && !belge() && vakit()) await dene(await ocrBoy(hazir, 1700));
     if (!bitti() && !belge() && vakit() && hazir instanceof Blob) { const o = await ocrSeyrek(w, hazir); const q = o && fisToplam(fisDuzelt(o.text)); if (o) metinler.push(o.text); if (q && (q.v || q.aday.length || q.tek) && puan(o) > puan(son)) son = o; }
@@ -5806,7 +5812,7 @@ function applyCore(actions) {
         accountId:accById(String(x.accountId)) ? String(x.accountId) : null, category:CATS.includes(x.category) ? x.category : "", variable:!!x.variable, hotelLedger:!!x.hotelLedger, done:{}};
       if (Array.isArray(x.changes)) r.changes = x.changes.filter(c => /^\d{4}-\d{2}$/.test(String(c.from)) && Number(c.amount) > 0).map(c => ({from:String(c.from), amount:r2(Number(c.amount))}));
       // bu ayın günü geçmişse ilk tarih gelecek ay olsun (yeni eklenen kalem "gecikti" görünmesin)
-      if (r.startMonth === ym(today()) && r.day < today().getDate()) r.startMonth = ym(new Date(today().getFullYear(), today().getMonth() + 1, 1));
+      if (!x.buAydan && r.startMonth === ym(today()) && r.day < today().getDate()) r.startMonth = ym(new Date(today().getFullYear(), today().getMonth() + 1, 1));
       r.unitId = resolveUnit(x, newUnits); units();
       S.recurring = S.recurring.concat([r]); saveAccounts(); out.push({op:"rec_add", r}); continue;
     }
@@ -7397,7 +7403,7 @@ function belgeOku(metin) {
     if ((S.bills || []).some(b => !b.paid && b.name === tam && Math.abs(b.amount - v) < .01 && b.due === due)) return {reply:"Bu vergi zaten kayıtlı.", actions:[]};
     return {reply:tam + " kaydedildi: " + money(v) + ", son ödeme " + fmtDY(parseISO(due)) + ". Bir gün önce hatırlatırım.", actions:[{op:"add_bill", name:tam, amount:v, due, category:"Vergi", hotel:otel}]}; }
   const zes = /\bzes\b/.test(tek), v = blgTutar(n, ["odenecek tutar", "odenecek toplam", "fatura tutari", "genel toplam", "toplam tutar", "vergiler dahil toplam", "toplam"]); if (!v) return null;
-  if (zes) { const ft = blgEtiketTarih(n, ["fatura tarihi", "duzenlenme tarihi"]), per = ft ? ym(addMonths(parseISO(ft), parseISO(ft).getDate() <= 12 ? -1 : 0)) : prevMonthYm(); const denetim = zesDenetle(metin, per, v), eski = zesFaturasi(per), ayni = eski.some(b => Math.abs(b.amount - v) < .01), tarih = ft || iso(today());
+  if (zes) { const ay = n.match(/(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik) (20\d\d) ayi/), ft = blgEtiketTarih(n, ["fatura tarihi", "fatura\\s+tarihi", "duzenlenme tarihi"]), per = ay ? ay[2] + "-" + pad(AYLAR_TR.findIndex(a => plainBelge(a) === ay[1]) + 1) : ft ? ym(addMonths(parseISO(ft), parseISO(ft).getDate() <= 12 ? -1 : 0)) : prevMonthYm(); const denetim = zesDenetle(metin, per, v), eski = zesFaturasi(per), ayni = eski.some(b => Math.abs(b.amount - v) < .01), tarih = ft && (!ay || ft > per + "-01") ? ft : iso(today());
     return {reply:"ZES faturası okundu: " + money(v) + ", " + ymLabel(per) + " dönemine yazdım. Otelin elektrik payından düşülür. " + denetim + (ayni ? "" : " Alacak olarak takibe aldım."), actions:[{op:"zes_bill", period:per, amount:v}, ...(ayni ? [] : eski.filter(b => !b.paid).map(b => ({op:"delete_bill", billId:b.id})).concat([zesKayit(per, v, tarih)]))]}; }
   const tur = /dogal ?gaz/.test(tek) ? "Doğalgaz faturası" : /elektrik|kwh/.test(tek) ? "Elektrik faturası" : /internet|fiber/.test(tek) ? "İnternet faturası" : /gsm|telefon|turkcell|vodafone|turk telekom/.test(tek) ? "Telefon faturası" : /\bsu (ve )?(kanalizasyon|idaresi|faturasi|tuketim)|aski\b|iski\b/.test(tek) ? "Su faturası" : "Fatura";
   const due = blgEtiketTarih(n, ["son odeme tarihi", "son odeme", "vade tarihi"]); if (!due) return {reply:tur + " gibi görünüyor, " + money(v) + ". Son ödeme tarihini okuyamadım, kaydetmedim. “" + tur.toLocaleLowerCase("tr") + " " + v + " lira son gün …” diye yazın.", actions:[]};
@@ -7407,7 +7413,65 @@ function belgeOku(metin) {
 // küçük harf, Türkçe harfsiz; rakam ve noktalama korunur
 function plainBelge(s) { return String(s).toLocaleLowerCase("tr").replace(/[çğıöşüâîû]/g, c => ({ç:"c", ğ:"g", ı:"i", ö:"o", ş:"s", ü:"u", â:"a", î:"i", û:"u"})[c]).replace(/[ \t]+/g, " "); }
 // sözle: trafik cezası, vergi, ZES hesabı, ceza/vergi ödemesi
-function zesHesap(cons, price) { const raw = r2(cons * price), etv = r2(raw * 0.05), kdv = r2(raw * 0.20); return {cons, price, raw, etv, kdv, total:r2(cons * price * 1.25)}; }
+// otel kirası otel hesabına bağlı değilse bağlanır: gelen para ancak kira aynı hesaptaysa ondan düşebilir
+function otelKira() {
+  const uy = r => r.kind === "gelir" && (r.hotelLedger || /\botel/.test(plainT(r.name)) && /\bkira/.test(plainT(r.name))), cur = ym(today()), son = new Date(today().getFullYear(), today().getMonth() + 1, 0);
+  for (const r of (S.recurring || []).filter(r => uy(r) && !r.hotelLedger)) { const acik = recOcc(r, new Date(2000, 0, 1), son).filter(o => !o.done).map(o => o.period).sort()[0] || cur; S.recurring = S.recurring.map(x => x.id === r.id ? {...x, hotelLedger:true, ledgerFrom:acik} : x); saveAccounts(); }
+  return (S.recurring || []).filter(uy);
+}
+const otelKiraTutar = per => { const d = ymParse(per), a = new Date(d.y, d.m, 1), b = new Date(d.y, d.m + 1, 0); return otelKira().reduce((t, r) => t + recOcc(r, a, b).reduce((q, o) => q + recAmount(r, o.period), 0), 0); };
+// "otelden ne kadar alacağım var": bu ayın kirası, geçen ayın elektriği, düşülen paralar, kalan
+function otelDokum() {
+  otelKira(); const H = hotelCalc(), cur = ym(today()), on = prevYm(cur), nx = ym(addMonths(parseISO(cur + "-01"), 1)), ay = k => H.months.find(x => x.period === k), satir = [];
+  const kira = otelKiraTutar(cur), x = ay(cur), y = ay(on), diger = r2((x ? x.total : 0) - kira), elek = y ? r2(y.elec) : 0, P = (S.hotel.payments || []), ayin = k => P.filter(p => otelDonem(p) === k), net = L => r2(L.reduce((t, p) => t + (p.type === "refund" ? -p.amount : +p.amount), 0));
+  const gelen = ayin(cur), G = net(gelen), sonra = ayin(nx), L = net(sonra), ileri = net(P.filter(p => otelDonem(p) > nx)), once = r2(H.balance - kira - diger - elek + G + L + ileri), top = r2(H.balance + L + ileri);
+  const liste = Q => Q.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-8).map(p => "   " + fmtD(parseISO(p.date)) + " " + (p.desc || "otel") + ": " + (p.type === "refund" ? "iade " : "") + money(p.amount)).join("\n");
+  satir.push(S.hotel.name + " · " + ymLabel(cur) + " hesabı");
+  satir.push(kira ? "• " + ymLabel(cur) + " kirası: " + money(kira) : "• " + ymLabel(cur) + " kirası kayıtlı değil (kira kaydı bitmiş olabilir). “Otel kirası 12345 lira 12 ay” gibi söyleyin, eklerim.");
+  satir.push(y && y.e && y.e.ready ? "• " + ymLabel(on) + " elektrik payı: " + money(elek) : "• " + ymLabel(on) + " elektrik faturası henüz girilmemiş.");
+  if (Math.abs(diger) > .5) satir.push("• Bu ayın diğer kalemleri: " + money(diger));
+  if (Math.abs(once) > .5) satir.push(once > 0 ? "• Önceki dönemlerden kalan: " + money(once) : "• Önceki dönemlerden fazla gelen: −" + money(-once));
+  if (gelen.length) satir.push("• Otelden gelen, bu aya sayılan: −" + money(G) + "\n" + liste(gelen));
+  satir.push((top >= 0 ? "Otelden alacağınız: " : "Otele fazla tahsilat: ") + money(Math.abs(top)));
+  if (sonra.length) satir.push("Bu ay gelen " + money(L) + ", " + ymLabel(nx) + " kirasından düşülecek.");
+  return satir.join("\n");
+}
+// otel hesabı sorusu, otelden gelen paralar ve otel kirası tanımı
+const ACENTA = /\b(ets|etstur|jolly|jollytur|tatilbudur|tatilsepeti|otelz|odamax|setur|booking|expedia|agoda|touristica|coral|anex)\b/;
+function otelSoz(text) {
+  const n = plainT(text), ham = String(text), otel = /\b(otel\w*|oteldn|otelin)\b/.test(n); if (!n || !(hotelHas() || (S.recurring || []).some(r => r.kind === "gelir" && /\botel/.test(plainT(r.name))))) return null;
+  const sayi = /\d/.test(n);
+  if (otel && !sayi && !/\b(elektrik\w*|su|dogalgaz|zes|fatura\w*|kar|karli\w*|pos)\b/.test(n) && (/\balaca(g|k)\w*/.test(n) && /\b(ne kadar|kac\w*|nedir|ne|var|goster\w*|soyle|gonder\w*|toplam\w*)\b/.test(n) || /\b(hesab\w*|dokum\w*)\b/.test(n) && /\b(gonder\w*|goster\w*|cikar\w*|ver|at|yaz|soyle|ne|nedir|ne kadar)\b/.test(n) || /\bborc\w*/.test(n) && /\b(ne kadar|kac\w*|nedir)\b/.test(n))) return {reply:otelDokum(), actions:[]};
+  if (!sayi || /\?\s*$/.test(ham) || /\b(m[iu]|kac|ne kadar)\b/.test(n)) return null;
+  let q;
+  // "otel kirası 12345 lira 12 ay": biten kira kaydının yerine yenisi
+  if (otel && (q = (BY() ? BY().sayiya(n) : n).match(/\bkira\w* (\d[\d.,]*)( bin)?(?: lira| tl)?(?: (?:oldu|olsun|devam))? ?(?:(\d{1,2}) ay\w*|(1|bir) yil\w*)$/))) {
+    const v = parseTRNumber(q[1]) * (q[2] ? 1000 : 1), ayS = q[3] ? +q[3] : 12, cur = ym(today()); if (!(v >= 1000)) return null;
+    if (otelKiraTutar(cur) > 0) return {reply:ymLabel(cur) + " otel kirası zaten " + money(otelKiraTutar(cur)) + " olarak kayıtlı. Değiştirmek için Gelir ve gider sayfasından düzenleyin; ikinci kira eklemedim.", actions:[]};
+    return {reply:"Otel kirası eklendi: " + ymLabel(cur) + " başlangıçlı, " + ayS + " ay, her ay " + money(v) + ". Otelden gelen paralar bir sonraki ayın kirasından düşer.", actions:[{op:"add_recurring", kind:"gelir", name:"Otel kirası", amount:v, day:1, startMonth:cur, months:ayS, accountId:null, category:"Gelir", hotelLedger:true, buAydan:true}]};
+  }
+  const acenta = ACENTA.test(n); if (!otel && !acenta) return null;
+  if (/\b(iade\w*|fatura\w*|kwh|zes|elektrik\w*|pos|rezervasyon\w*|konakla\w*|kaldik|kaldim|aldim|odedim|verdim|gonderdim|yatirdim|yolladim|harcadim|gelmedi|yatmadi|gondermedi|odemedi|gelecek|yatacak|gonderecek|odeyecek)\b/.test(n)) return null;
+  const geldi = /\b(geldi|gelen|yatti|yatirdi|gonderdi|yolladi|odedi|atti|gelmis|yatmis|tahsilat\w*|para girdi)\b/.test(n); if (!geldi) return null;
+  // tarih, hesap numarası ve ay adları tutar sanılmaz
+  const ayRe = AYLAR_TR.join("|") + "|ağustos|şubat|eylül|kasım|aralık|mayıs"; let t = ham.replace(/\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b/g, " ").replace(new RegExp("\\b\\d{1,2}\\s*(?:" + ayRe + ")\\p{L}*(?:\\s+20\\d\\d)?", "giu"), " ");
+  for (const a of S.accounts) for (const h of [a.last4, a.accNo]) if (h && String(h).length >= 4) t = t.replace(new RegExp("(?<!\\d)" + String(h).replace(/\W/g, "") + "(?!\\d)", "g"), " ");
+  const DUR = /^(otel\p{L}*|gelen|para|paralar|parası|geldi|gelmiş|yattı|yatırdı|gönderdi|yolladı|ödedi|attı|için|den|dan|ten|tan|lira|tl|ve|da|de|bugün|dün|kira\p{L}*|düş|düşsün|hesab\p{L}*|bana|tahsilat\p{L}*|müşteri\p{L}*|nakit|toplam|bin|bu|ay)$/iu, L = [];
+  const adet = [...t.matchAll(/([^\d]*?)(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?!\d)\s*(bin(?!\p{L}))?\s*(?:lira|tl)?/giu)], acc = matchAccount(n);
+  const banka = w => S.accounts.some(a => [a.bank, a.name].some(z => plainT(z || "").split(" ").includes(plainT(w).replace(/(dan|den|tan|ten|ya|ye|a|e)$/, "")) || plainT(z || "").split(" ").includes(plainT(w))));
+  const temiz = p => String(p || "").replace(/[’'](?:den|dan|ten|tan)\b/giu, "").replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(w => w && !DUR.test(w) && !banka(w) && !AYLAR_TR.some(a => plainT(w).startsWith(plainT(a)))).slice(-3).join(" ");
+  for (const m of adet) { const v = r2(parseTRNumber(m[2]) * (m[3] ? 1000 : 1)); if (v >= 1) L.push({v, ad:temiz(m[1])}); }
+  if (!L.length || L.length > 20) return null;
+  if (L.length === 1 && !L[0].ad) { const e = adet[adet.length - 1]; L[0].ad = temiz(t.slice(e.index + e[0].length)); }
+  const dd = parseDate(n), dAy = dd.slice(0, 7), soz = n.match(new RegExp("\\b(" + AYLAR_TR.map(plainT).join("|") + ")\\w* kiras")), kiraOdedi = /\bkira(yi|sini)\b/.test(n) && !/dus|mahsup/.test(n), nx = ym(addMonths(parseISO(dAy + "-01"), 1));
+  const hedef = soz ? (() => { const i = AYLAR_TR.map(plainT).indexOf(soz[1]); let d = new Date(parseISO(dd).getFullYear(), i, 1); if (ym(d) < prevYm(dAy)) d = new Date(d.getFullYear() + 1, i, 1); return ym(d); })() : kiraOdedi ? dAy : nx;
+  const bag = otelKira(), top = r2(L.reduce((q, x) => q + x.v, 0)), kira = otelKiraTutar(hedef), once = (S.hotel.payments || []).filter(p => otelDonem(p) === hedef).reduce((q, p) => q + (p.type === "refund" ? -p.amount : +p.amount), 0);
+  const ayni = L.filter(x => (S.hotel.payments || []).some(p => p.date === dd && Math.abs(p.amount - x.v) < .01 && plainT(p.desc || "") === plainT(x.ad)));
+  if (ayni.length) return {reply:"Bu para bugün zaten kayıtlı: " + ayni.map(x => (x.ad || "otel") + " " + money(x.v)).join(", ") + ". İkinci kez yazmadım. Ayrı bir ödemeyse kimden geldiğini ekleyip yeniden yazın.", actions:[]};
+  return {reply:"Otelden gelen " + money(top) + " yazıldı" + (L.length > 1 || L[0].ad ? " (" + L.map(x => (x.ad ? baslik(x.ad) + " " : "") + money(x.v)).join(", ") + ")" : "") + ". " + ymLabel(hedef) + (kiraOdedi ? " kirasına sayıldı" : " kirasından düşülecek") + (kira ? ": kira " + money(kira) + ", kalan " + money(Math.max(0, r2(kira - once - top))) + "." : "; o ayın kirası henüz kayıtlı değil, para ayrı tutuluyor."),
+    actions:L.map(x => ({op:"hotel_payment", type:"payment", amount:x.v, accountId:acc && acc.type !== "kredi" && acc.type !== "kart" ? acc.id : null, date:dd, desc:x.ad ? baslik(x.ad) : "", forPeriod:hedef}))};
+}
+function zesHesap(cons, price) { const raw = r2(cons * price), etv = r2(raw * 0.05), kdv = r2(raw * 0.20); return {cons, price, raw, etv, kdv, total:r2(raw + etv + kdv)}; }
 const zesFaturasi = per => (S.bills || []).filter(b => b.dir === "alacak" && b.invoice && b.party === "ZES" && (!per || b.period === per)).sort((a, b) => String(a.period).localeCompare(String(b.period)));
 const zesKayit = (per, v, tarih) => ({op:"add_bill", dir:"alacak", invoice:true, party:"ZES", name:"ZES faturası " + ymLabel(per), amount:v, invoiceDate:tarih, due:iso(addDays(parseISO(tarih), 30)), period:per, hotel:false, recharge:false, category:"Fatura"});
 // ZES satış faturası ve otelin ana elektrik faturası sözleri
@@ -7436,11 +7500,32 @@ function zesSoz(text) {
   }
   return null;
 }
+// otelin CK elektrik faturası: güneş mahsubu (eksi satırlar) ev sahibinindir, kiracının payı mahsup yokmuş gibi hesaplanır.
+// dağıtım birim fiyatı faturada ayrı yazmaz; tüketim vergisi yalnız enerji kısmının %5'i olduğu için ondan bulunur
+function ckFatura(metin) {
+  const n = plainBelge(String(metin || "")).replace(/[–—−]/g, "-"); if (!/enerji bedeli\s*sktt/.test(n) || !/\bb[tif1l]v\b/.test(n)) return null;
+  const N = "(-?\\s?\\d[\\d,]*\\.\\d+)", say = x => x == null ? null : Number(String(x).replace(/[\s,]/g, "")), al = re => { const m = n.match(new RegExp(re)); return m ? m.slice(1).map(say) : null; };
+  const ana = al("enerji bedeli\\s*sktt\\s+" + N + "\\s+" + N + "\\s+" + N), ek = al("ek ?tuk[^\\d\\n]*?" + N + "\\s+" + N + "\\s+" + N), btv = al("\\bb[tif1l]v\\s+" + N), odenecek = al("(\\d[\\d,]*\\.\\d{2})\\s*tl"), son = n.match(/(\d{2})-(\d{2})-(20\d{2})(?![\d\/])/g) || [];
+  const dm = n.match(/\/\s*(\d{2})-(20\d{2})\b/), per = dm ? dm[2] + "-" + dm[1] : prevMonthYm();
+  const eksik = "CK elektrik faturasını tanıdım ama rakamları net okuyamadım; bir şey kaydetmedim. Faturanın PDF'ini gönderin ya da “otele toplam … lira elektrik faturası gelmiş” deyin.";
+  if (!ana || !btv || Math.abs(ana[0] * ana[1] - ana[2]) > 1) return {reply:eksik, actions:[]};
+  const [kwh, fiyat, bedel] = ana, mk = ek ? Math.abs(ek[0]) : 0, mb = ek ? Math.abs(ek[2]) : 0; if (ek && Math.abs(mk * ek[1] - mb) > 1) return {reply:eksik, actions:[]};
+  const dagitim = (bedel - mb - btv[0] / 0.05) / (kwh - mk), enerji = fiyat - dagitim; if (!(dagitim > fiyat * .15 && enerji > fiyat * .3)) return {reply:eksik, actions:[]};
+  const vergi = r2(kwh * enerji * 0.05), kdv = r2((bedel + vergi) * 0.2), top = r2(bedel + vergi + kdv), zes = +(((S.hotel.elec || {})[per] || {}).zes) || 0, gercek = odenecek ? odenecek[0] : 0;
+  const vade = (n.match(/son odeme[\s\S]{0,120}?(\d{2}-\d{2}-20\d{2})/) || [])[1] || son.find(x => x.slice(6) + x.slice(3, 5) > per.replace("-", "")), due = vade ? vade.slice(6) + "-" + vade.slice(3, 5) + "-" + vade.slice(0, 2) : "";
+  const ad = "Otel elektrik faturası", acts = [{op:"hotel_bill", period:per, total:top}];
+  if (gercek > 0 && due && !(S.bills || []).some(b => b.name === ad && Math.abs(b.amount - gercek) < .01 && b.due === due)) acts.push({op:"add_bill", name:ad, amount:gercek, due, hotel:true, recharge:false, period:per});
+  return {reply:ymLabel(per) + " elektrik faturasını okudum. Güneş mahsubu olmasaydı:\n• Enerji ve dağıtım: " + nfP.format(kwh) + " kWh × " + String(fiyat).replace(".", ",") + " = " + money(bedel) + "\n• Tüketim vergisi %5 (yalnız enerjiden): " + money(vergi) + "\n• KDV %20: " + money(kdv) + "\n• Toplam: " + money(top)
+    + (gercek > 0 ? "\nSizin ödeyeceğiniz " + money(gercek) + (due ? ", son gün " + fmtDY(parseISO(due)) : "") + "; güneşin katkısı " + money(r2(top - gercek)) + "." : "")
+    + (zes ? "\nZES " + money(zes) + " düşüldü. Otelden alacak: " + money(r2(top - zes)) + "." : "\nBu dönemin ZES tutarı girilmemiş. ZES tüketimini söyleyince otelin payından düşerim; şimdilik alacak " + money(top) + "."), actions:acts};
+}
 // kesilen ZES faturasının rakamları hesapla karşılaştırılır
 function zesDenetle(metin, per, v) {
   const n = plainBelge(metin), al = re => { const m = n.match(re); return m ? parseTRNumber(m[1]) : null; }, S3 = "(\\d{1,3}(?:\\.\\d{3})*(?:,\\d+)?|\\d+(?:[.,]\\d+)?)";
-  const cons = al(new RegExp("(?:tuketim|miktar)[^\\d\\n]{0,20}" + S3 + "\\s*kwh")) ?? al(new RegExp(S3 + "\\s*kwh")), price = al(new RegExp("birim fiyat\\w*[^\\d\\n]{0,20}" + S3));
-  const etv = al(new RegExp("(?:enerji|tuketim) vergisi[^\\n]*?\\s" + S3 + "\\s*(?:tl)?\\s*(?:\\n|$)")), kdv = al(new RegExp("(?:hesaplanan )?kdv(?![ \\w]*matrah)[^\\n]*?\\s" + S3 + "\\s*(?:tl)?\\s*(?:\\n|$)"));
+  const matrah = al(new RegExp("mal hizmet toplam tutari\\s*" + S3)), price = al(new RegExp("birim fiyat\\w*[^\\d\\n]{0,20}" + S3)) ?? al(new RegExp(S3 + "\\s*tl\\s+%\\s?20"));
+  const cons = al(new RegExp("(?:tuketim|miktar)[^\\d\\n]{0,20}" + S3 + "\\s*kwh")) ?? al(/(\d{1,3}(?:\.\d{3})*,\d{3})(?!\d)(?=[\s\S]{0,6}kwh)/) ?? al(new RegExp(S3 + "\\s*kwh")) ?? (matrah > 0 && price > 0 ? Math.round(matrah / price * 1000) / 1000 : null);
+  const etv = al(new RegExp("hvgz\\.?\\s*tuk\\.?\\s*ver\\s*\\(%\\s?5\\)\\s*" + S3)) ?? al(new RegExp("\\(%\\s?5,00\\)\\s*=\\s*" + S3)) ?? al(new RegExp("(?:enerji|tuketim) vergisi[^\\n]*?\\s" + S3 + "\\s*(?:tl)?\\s*(?:\\n|$)"));
+  const kdv = al(new RegExp("%\\s?20,00\\s+" + S3 + "\\s*tl")) ?? al(new RegExp("(?:hesaplanan )?kdv(?![ \\w]*matrah)[^\\n]*?\\s" + S3 + "\\s*(?:tl)?\\s*(?:\\n|$)"));
   const kayitli = ((S.hotel.elec || {})[per] || {}).zesHes, h = cons > 0 && price > 0 ? zesHesap(cons, price) : kayitli, fark = [];
   if (!h) return "Faturada tüketim ve birim fiyatı okuyamadım, hesabı denetleyemedim.";
   if (kayitli && cons > 0 && Math.abs(cons - kayitli.cons) > .01) fark.push("tüketim faturada " + cons + " kWh, sizin söylediğiniz " + kayitli.cons + " kWh");
@@ -8839,7 +8924,7 @@ async function askCore(text, doc, re) {
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
     if (!re) { const o = vNum2(sade(text)), d = /\d/.test(o) && (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(norm(o), al)) || a.type === "nakit" && /kasa|nakit/.test(norm(o))) || catFor(" " + norm(o) + " ")) ? duzeltme(o) : o; if (d !== o && d !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, d].filter(Boolean).join(" · "); } text = d; }
     text = text.replace(/(\d{1,2}) (oca|aralı|arali)[ğg]([aıi])(?!\p{L})/giu, (q, g, a, e) => g + (/^o/i.test(a) ? " ocak'" : " aralık'") + e);
-    if (!re) try { bagR = zesSoz(full) || ekHesapOdeme(full) || ekstreSor(full) || kartSoz(text) || (full.length > 90 || full.includes("\n") ? taksitSatir(full) || slipOku(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
+    if (!re) try { bagR = otelSoz(full) || zesSoz(full) || ekHesapOdeme(full) || ekstreSor(full) || kartSoz(text) || (full.length > 90 || full.includes("\n") ? taksitSatir(full) || slipOku(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
     if (!re && !bagR) try { bagR = zEk(text); } catch (e) { console.warn("günlük söz", e); }
     if (!re) { try { const c = bagR ? null : baglam(text); if (c && c.text && c.text !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, c.text].filter(Boolean).join(" · "); text = c.text; } else if (c && c.r) bagR = c.r; } catch (e) { console.warn("bağlam", e); } const h = bagR && bagR.actions && bagR.actions[0] && accById(bagR.actions[0].toAccountId || bagR.actions[0].accountId) || matchAccount(norm(text)); if (h) { Zc.hesap = h.id; Zc.hesapAt = Date.now(); if (h.type === "kart") { Zc.kart = h.id; Zc.kartAt = Date.now(); } } const kp = plainT(text).split(" ").map(w => w.length > 2 && !matchAccount(w) ? personFind(w) : null).find(Boolean); if (kp) { Zc.kisi = kp.id; Zc.kisiAt = Date.now(); } const fb = (S.bills || []).filter(b => !b.paid && plainT(b.name).split(" ").some(w => w.length > 2 && w !== "faturasi" && plainT(text).split(" ").some(y => y.startsWith(w.slice(0, 6))))); if (fb.length === 1) { Zc.fatura = fb[0].id; Zc.faturaAt = Date.now(); } }
     const fiyatListe = /^\s*(alışveriş|alisveris|market) list(em|esi)?\s*:/iu.test(full); // iki nokta üst üsteli liste fiyat aramasıdır
@@ -8882,7 +8967,7 @@ async function askCore(text, doc, re) {
   }
   let stx = null;
   if (doc && doc.pdf && !result) { try { const dt0 = await docText(doc); if (dt0.includes("#zayif-okuma")) throw 0; stx = stmtParse(dt0); if (!stx) { const k = kesintiOku(dt0); if (k) { result = k; via = "local"; } } } catch (e) { stx = null; } if (stx) { result = {reply:"", actions:[stx]}; via = "local"; } } // tanınan ekstre: Gemini'ye hiç gidilmez
-  if (doc && !result) { try { const dt = await docText(doc), b = ekHesapOdeme(dt) || fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { let k = fisHatirla(await fisKalemEkle(b, dt, text, !doc.pdf || dt.includes("#tarama")), dt); if (dt.includes("#zayif-okuma") && (k.actions || []).length) k = {reply:"Belge zayıf okundu, henüz kaydetmedim. Okuduğum: " + String(k.reply || "").replace(/(Fişten yazdım|Kaydettim):?\s*/, "").replace(/\s*(Tutarı fişle karşılaştırın; )?[Yy]anlışsa “geri al” deyin\./, "") + " Belgeyle aynıysa düğmeye dokunun.", actions:[], choices:[{label:"Doğru, kaydet", actions:k.actions, remember:""}]}; result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } if (!doc.pdf && (!result || /okuyamadım|doğrulayamadım/.test(result.reply || ""))) { const y = await fisYzFoto(doc, text, dt); if (y) { result = y; via = "gemini"; } } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
+  if (doc && !result) { try { const dt = await docText(doc), b = ckFatura(dt) || ekHesapOdeme(dt) || fisNotla(dt, text) || taksitSatir(dt) || slipOku(dt) || belgeOku(dt) || bankaBildirim(dt) || fisOku(dt); if (b) { let k = fisHatirla(await fisKalemEkle(b, dt, text, !doc.pdf || dt.includes("#tarama")), dt); if (dt.includes("#zayif-okuma") && (k.actions || []).length) k = {reply:"Belge zayıf okundu, henüz kaydetmedim. Okuduğum: " + String(k.reply || "").replace(/(Fişten yazdım|Kaydettim):?\s*/, "").replace(/\s*(Tutarı fişle karşılaştırın; )?[Yy]anlışsa “geri al” deyin\./, "") + " Belgeyle aynıysa düğmeye dokunun.", actions:[], choices:[{label:"Doğru, kaydet", actions:k.actions, remember:""}]}; result = !doc.pdf && (k.actions || []).length ? {...k, reply:k.reply + " Fotoğraftan okudum; tutarı ve tarihi belgeyle karşılaştırın."} : k; via = "local"; } if (!doc.pdf && (!result || /okuyamadım|doğrulayamadım/.test(result.reply || ""))) { const y = await fisYzFoto(doc, text, dt); if (y) { result = y; via = "gemini"; } } } catch (e) { console.warn("belge", e); } } // fatura, ceza, vergi, dekont telefonda okunur
   if (!result && gemOn() && navigator.onLine !== false) {
     try { result = await geminiPriv(text, doc); via = "gemini"; if (!result || typeof result !== "object") result = null; else S.aiNote = ""; }
     catch (e) { result = null; if (e && (e.name === "TypeError" || e.name === "AbortError")) netFail = true; S.aiNote = e && e.name === "DocRefused" ? "Belge telefonda okunamadı, Google'a da gönderilmedi. Daha net ve düz bir fotoğraf çekin ya da tutarı ve kartı yazın." : gemError(e) + (doc ? " Belge okunamadı; birazdan yeniden gönderin." : " Bu mesaj öğrenilmiş kalıplar ve basit ayrıştırıcıyla işlendi."); }
