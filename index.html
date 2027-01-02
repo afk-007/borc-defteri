@@ -2525,7 +2525,7 @@ addEventListener("unhandledrejection", e => hataYaz(e.reason && (e.reason.name +
 function destekMetni() {
   let durum = "bilinmiyor"; try { if (NAT && NAT.durum) { const d = JSON.parse(NAT.durum()); durum = Object.entries(d).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + "=" + hataTemizle(v)).join(", "); } } catch (e) {}
   const h = hatalar();
-  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701021157 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
+  return ["VIP Asistan destek raporu (kişisel kayıt içermez)", "Sürüm: 202701021236 · " + (MAGAZA ? "mağaza" : "özel"), "Uygulama: " + (NAT ? "Android, paket " + (NAT.version ? NAT.version() : "?") : "tarayıcı"), "Cihaz: " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 160),
     "Ekran: " + innerWidth + "x" + innerHeight + " · internet: " + (navigator.onLine ? "var" : "yok"), "Yapay zekâ: " + (gemCfg().key ? yzAd() + " bağlı" : "bağlı değil"), "İzin ve dinleme durumu: " + durum, "Son hatalar (" + h.length + "):"].concat(h.map(x => "- " + x.g + " satır " + x.s + ": " + x.i)).join("\n");
 }
 const destekHTML = () => `<div class="block"><div class="block-h"><h2>Destek</h2><span>Hata ve kurulum</span></div><p class="note">Sorun yaşarsanız rapor hazırlayın. İçinde kayıtlarınız, adlar, tutarlar ve anahtar yoktur. Gönderilmeden önce tamamını görürsünüz; siz paylaşmadıkça hiçbir yere gitmez.</p><div class="btns"><button class="btn" type="button" data-act="destek">Rapor hazırla</button></div><pre id="destek-metin" hidden style="white-space:pre-wrap;font:12px/1.5 monospace;overflow:auto;max-height:240px"></pre><div class="btns" id="destek-gonder" hidden><button class="btn pri" type="button" data-act="destek-paylas">Paylaş ya da kopyala</button></div></div>`;
@@ -4544,6 +4544,48 @@ function eksikYazi() {
   const L = eksikEkstreler(), gunsuz = S.accounts.filter(a => a.type === "kart" && !a.closed && !a.limitParent && !(+a.statementDay > 0));
   return (L.length ? "Ekstresi henüz yüklenmemiş kartlar (" + L.length + "):\n" + L.map(x => "• " + accName(x.a) + " · kesim " + fmtDY(x.kesim)).join("\n") : "Kesim günü belli olan bütün kartların son dönem ekstresi yüklü.") + (gunsuz.length ? "\nKesim günü girilmemiş, denetleyemediklerim: " + gunsuz.map(accName).join(", ") + "." : "");
 }
+// eksik bilgiler tek tek sorulur; cevap yalnız bir rakam olabilir, "geç" denince sonraki soruya geçilir
+let eksikBek = null; const eksikGec = new Set();
+function eksikSorular() {
+  const L = [], kart = S.accounts.filter(a => a.type === "kart" && !a.closed && !a.limitParent), cur = ym(today());
+  for (const a of kart) {
+    const e = (a.statements || []).slice(-1)[0];
+    if (e && e.avail == null && !(a.bankSync && a.bankSync.date >= e.date)) L.push({id:"kul:" + a.id + ":" + e.date, soru:accName(a) + " kartının kullanılabilir limiti şu an ne kadar? (Ekstrede yazmıyor; banka uygulamasında görünür.)", yap:v => [{op:"reconcile", accountId:a.id, availableLimit:v}], ok:v => accName(a) + " kullanılabilir limiti " + money(v) + " oldu.", eksi:true});
+    if (!(+a.statementDay > 0)) L.push({id:"gun:" + a.id, soru:accName(a) + " kartının hesap kesim günü ayın kaçı?", yap:v => [{op:"edit_account", accountId:a.id, statementDay:v}], ok:v => accName(a) + " kesim günü " + v + " oldu.", gun:true});
+    if (!(+a.limit > 0)) L.push({id:"lim:" + a.id, soru:accName(a) + " kartının toplam limiti ne kadar?", yap:v => [{op:"edit_account", accountId:a.id, limit:v}], ok:v => accName(a) + " limiti " + money(v) + " oldu."});
+  }
+  if ((hotelHas() || (S.recurring || []).some(r => r.hotelLedger)) && !(otelKiraTutar(cur) > 0)) L.push({id:"kira:" + cur, soru:ymLabel(cur) + " otel kirası ne kadar? (Bu aydan başlayarak 12 ay kaydederim.)", yap:v => [{op:"add_recurring", kind:"gelir", name:"Otel kirası", amount:v, day:1, startMonth:cur, months:12, accountId:null, category:"Gelir", hotelLedger:true, buAydan:true}], ok:v => "Otel kirası " + money(v) + " olarak " + ymLabel(cur) + " ayından başlatıldı."});
+  return L.filter(x => !eksikGec.has(x.id));
+}
+function eksikSor(haric) {
+  const L = eksikSorular().filter(x => x.id !== haric); if (!L.length) { eksikBek = null; return ""; }
+  eksikBek = {id:L[0].id, at:Date.now()};
+  return "Soru" + (L.length > 1 ? " (" + L.length + " eksik bilgi var)" : "") + ": " + L[0].soru + "\nYalnız rakamı yazın; bilmiyorsanız “geç” deyin.";
+}
+function eksikDokum() {
+  const cur = ym(today()), on = prevYm(cur), e = (S.hotel.elec || {})[on] || {}, not = [];
+  if (hotelHas()) { if (!elecCalc(e).ready) not.push("• Otelin " + ymLabel(on) + " elektrik faturasını gönderin."); if (!(+e.zes > 0)) not.push("• " + ymLabel(on) + " ZES tüketimini ve birim fiyatını yazın ya da ZES faturasını gönderin."); }
+  return eksikYazi() + (not.length ? "\n" + not.join("\n") : "");
+}
+function eksikSoz(text) {
+  const n = plainT(text); if (!n) return null;
+  const bek = eksikBek && Date.now() - eksikBek.at < 9e5 ? eksikSorular().find(x => x.id === eksikBek.id) : null;
+  if (bek) {
+    if (/^(gec|atla|bilmiyorum|bilmem|sonra|simdi degil|hatirlamiyorum)$/.test(n)) { eksikGec.add(bek.id); return {reply:"Tamam, geçtim.\n\n" + (eksikSor() || "Başka sorum yok."), actions:[]}; }
+    if (/^(dur|yeter|vazgec|sorma)$/.test(n)) { eksikBek = null; return {reply:"Tamam, sormayı bıraktım. “Neler eksik” derseniz devam ederim.", actions:[]}; }
+    const m = (BY() ? BY().sayiya(n) : n).match(/^(?:ayin |eksi |-)?(\d[\d.,]*)( bin)?(?: ?(?:lira|tl|si|i|u|sinde|inde|unda))?$/);
+    if (m) {
+      const v = r2(parseTRNumber(m[1]) * (m[2] ? 1000 : 1)) * (bek.eksi && /^\s*(-|eksi )/i.test(String(text)) ? -1 : 1);
+      if (bek.gun ? !(Number.isInteger(v) && v >= 1 && v <= 31) : bek.eksi ? !isFinite(v) : !(v >= 100)) { eksikBek.at = Date.now(); return {reply:(bek.gun ? "Gün 1 ile 31 arasında olmalı." : "Bu tutar çok küçük görünüyor; kaydetmedim.") + "\n" + bek.soru, actions:[]}; }
+      const sonraki = eksikSor(bek.id); return {reply:bek.ok(v) + (sonraki ? "\n\n" + sonraki : "\n\nBaşka sorum yok."), actions:bek.yap(v)};
+    }
+  }
+  if (!/\d/.test(n) && !/\b(liste\w*|dolap\w*|market\w*|alinacak\w*|stok\w*|kasa\w*|ekstre\w*)\b/.test(n) && /^(neler|ne|hangi bilgi\w*) eksik|\beksik (bilgi\w*|bir sey\w*|ne|neler|olan\w*|var)\b|\beksik\w* (sor|soyle|goster|tamamla)\w*$/.test(n)) { eksikGec.clear(); const q = eksikSor(); return {reply:eksikDokum() + (q ? "\n\n" + q : ""), actions:[]}; }
+  // "akbank axess limiti 35000": soru değil, yeni limittir
+  const l = (BY() ? BY().sayiya(n) : n).match(/^(.+?) (?:toplam )?limit(?:i|im)? (\d[\d.,]*)( bin)?(?: lira| tl)?(?: oldu| olsun)?$/), a = l && !/kullanilabilir|nakit|kalan|bos/.test(n) && matchAccount(l[1]), v = l ? parseTRNumber(l[2]) * (l[3] ? 1000 : 1) : 0;
+  if (a && a.type === "kart" && v >= 1000) return {reply:accName(a) + " toplam limiti " + money(v) + " oldu.", actions:[{op:"edit_account", accountId:a.id, limit:v}]};
+  return null;
+}
 function ekstreSor(text) { const n = plainT(text); return /\b(eksik|gelmeyen|yuklenmemis|yuklemedigim|gondermedigim)\b.*\bekstre\w*|\bekstre\w*\b.*\b(eksik|gelmedi|yuklenmemis|yuklemedim|gondermedim)\b/.test(n) && !/\d{3}/.test(n) ? {reply:eksikYazi(), actions:[]} : null; }
 // banka mesajı: "… 1.234,56 TL tutarlı X ödemeniz ek hesap limitinizden yapılmıştır": ek hesaptan çekim, kredi taksidi ödendi
 function ekHesapOdeme(text) {
@@ -4564,7 +4606,7 @@ function stmtReply(x) {
   const ek = (kes.length ? "Aidat, faiz ve kesintiler: " + kes.slice(0, 8).map(l => l.desc + " " + money(l.amount)).join(", ") + ".\n" : "") + (tk.length ? tk.length + " taksitli satır okudum; kalanları sonraki ekstrelere yazdım.\n" : "") + (x.genel && !x.checked ? "Bu banka biçimini tam tanımıyorum; rakamları ekstreyle karşılaştırın. Yanlışsa “geri al” deyin.\n" : "");
   return ek + "Ekstreyi telefonda okudum, dışarı bir şey göndermedim.\n" + accName(a) + " · " + fmtDY(parseISO(x.statementDate)) + "\nEkstre borcu " + money(x.statementDebt) + (x.minPayment ? ", asgari " + money(x.minPayment) : "") + ", son ödeme " + fmtDY(parseISO(x.dueDate)) + ".\n"
     + (post.length ? "Ekstreden sonraki " + post.length + " hareketi üzerine ekledim.\n" : "") + (x.leftInstallments ? "Sonraki aylara kalan taksit " + money(x.leftInstallments) + ".\n" : "")
-    + (x.availableLimit != null ? "Kullanılabilir limit " + money(c.avail) + "." : "Bu ekstrede kullanılabilir limit ve kalan taksit yazmıyor; şimdilik " + money(c.avail) + " hesaplandı. Banka uygulamasındaki rakamı kart ayrıntısından girerseniz birebir eşitlenir.") + (x.checked ? "" : "\nSatırların toplamı ekstre borcunu tutmadı; farkı düzeltme olarak yazdım.") + "\n\n" + eksikYazi();
+    + (x.availableLimit != null ? "Kullanılabilir limit " + money(c.avail) + "." : "Bu ekstrede kullanılabilir limit ve kalan taksit yazmıyor; şimdilik " + money(c.avail) + " hesaplandı. Banka uygulamasındaki rakamı kart ayrıntısından girerseniz birebir eşitlenir.") + (x.checked ? "" : "\nSatırların toplamı ekstre borcunu tutmadı; farkı düzeltme olarak yazdım.") + "\n\n" + eksikYazi() + (q => q ? "\n\n" + q : "")(eksikSor());
 }
 async function geminiDocText(text, doc) {
   const t = await docText(doc); if (!t) return null;
@@ -8924,7 +8966,7 @@ async function askCore(text, doc, re) {
     const b = BY(); if (b && !re && !/ne demek|anlam[ıi]|dedi[gğ]imde|deyince/i.test(text)) try { const d = b.duzelt(sade(text), ownNames().concat(bankaSoz(text))); if (d.degisen.length) { text = d.text; const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = d.degisen.slice(0, 4).map(([x, y]) => x + " → " + y).join(", "); } } catch (e) { console.warn("düzeltme", e); }
     if (!re) { const o = vNum2(sade(text)), d = /\d/.test(o) && (S.accounts.some(a => bankAliases(a.bank).some(al => aliasHit(norm(o), al)) || a.type === "nakit" && /kasa|nakit/.test(norm(o))) || catFor(" " + norm(o) + " ")) ? duzeltme(o) : o; if (d !== o && d !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, d].filter(Boolean).join(" · "); } text = d; }
     text = text.replace(/(\d{1,2}) (oca|aralı|arali)[ğg]([aıi])(?!\p{L})/giu, (q, g, a, e) => g + (/^o/i.test(a) ? " ocak'" : " aralık'") + e);
-    if (!re) try { bagR = otelSoz(full) || zesSoz(full) || ekHesapOdeme(full) || ekstreSor(full) || kartSoz(text) || (full.length > 90 || full.includes("\n") ? taksitSatir(full) || slipOku(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
+    if (!re) try { bagR = eksikSoz(full) || otelSoz(full) || zesSoz(full) || ekHesapOdeme(full) || ekstreSor(full) || kartSoz(text) || (full.length > 90 || full.includes("\n") ? taksitSatir(full) || slipOku(full) || belgeOku(full) : null) || bankaBildirim(full) || kesirSor(full) || saatArasi(full); } catch (e) { console.warn("belge metni", e); } // yapıştırılan ya da paylaşılan fatura metni
     if (!re && !bagR) try { bagR = zEk(text); } catch (e) { console.warn("günlük söz", e); }
     if (!re) { try { const c = bagR ? null : baglam(text); if (c && c.text && c.text !== text) { const u = S.chat[S.chat.length - 2]; if (u && u.role === "user") u.duz = [u.duz, c.text].filter(Boolean).join(" · "); text = c.text; } else if (c && c.r) bagR = c.r; } catch (e) { console.warn("bağlam", e); } const h = bagR && bagR.actions && bagR.actions[0] && accById(bagR.actions[0].toAccountId || bagR.actions[0].accountId) || matchAccount(norm(text)); if (h) { Zc.hesap = h.id; Zc.hesapAt = Date.now(); if (h.type === "kart") { Zc.kart = h.id; Zc.kartAt = Date.now(); } } const kp = plainT(text).split(" ").map(w => w.length > 2 && !matchAccount(w) ? personFind(w) : null).find(Boolean); if (kp) { Zc.kisi = kp.id; Zc.kisiAt = Date.now(); } const fb = (S.bills || []).filter(b => !b.paid && plainT(b.name).split(" ").some(w => w.length > 2 && w !== "faturasi" && plainT(text).split(" ").some(y => y.startsWith(w.slice(0, 6))))); if (fb.length === 1) { Zc.fatura = fb[0].id; Zc.faturaAt = Date.now(); } }
     const fiyatListe = /^\s*(alışveriş|alisveris|market) list(em|esi)?\s*:/iu.test(full); // iki nokta üst üsteli liste fiyat aramasıdır
